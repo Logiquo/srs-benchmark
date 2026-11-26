@@ -30,8 +30,8 @@ def assert_no_future_leakage(
     # 1. Perturb all future rows >= k
     rev_fut = user.revlogs.copy()
     rng = np.random.default_rng(12345)
-    rev_fut.loc[k:, "rating"] = rng.integers(1, 5, size=n - k)
-    rev_fut.loc[k:, "duration"] = rng.integers(500, 30000, size=n - k)
+    rev_fut.loc[k:, "rating"] = rng.integers(1, 5, size=n - k).astype(rev_fut["rating"].dtype).astype(rev_fut["rating"].dtype)
+    rev_fut.loc[k:, "duration"] = rng.integers(500, 30000, size=n - k).astype(rev_fut["duration"].dtype).astype(rev_fut["duration"].dtype)
     pred_fut = scheduler.predict_user(
         UserData(user_id=user.user_id, revlogs=rev_fut),
         target_drs,
