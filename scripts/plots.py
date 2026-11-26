@@ -43,16 +43,17 @@ def plot_scheduling_efficiency(
     n_users = meta["n_users_evaluated"]
     total_reviews = meta["total_test_reviews"]
 
+    primary_dr = str(meta["primary_dr"])
     algos = [
         a
         for a in stage_data
         if any(
-            np.isfinite(stage_data[a]["scheduling"]["by_dr"][str(dr)]["skill"])
+            np.isfinite(stage_data[a]["scheduling"][str(dr)]["skill"])
             for dr in drs
         )
     ]
     algos.sort(
-        key=lambda a: stage_data[a]["scheduling"].get("mean_skill", float("-inf")),
+        key=lambda a: stage_data[a]["scheduling"][primary_dr]["skill"],
         reverse=True,
     )
     if max_algos > 0:
@@ -63,7 +64,7 @@ def plot_scheduling_efficiency(
     fig, ax = plt.subplots(figsize=(11.5, 8.5), dpi=180, facecolor="white")
 
     for idx, algo in enumerate(algos):
-        ys = [stage_data[algo]["scheduling"]["by_dr"][str(dr)]["skill"] for dr in drs]
+        ys = [stage_data[algo]["scheduling"][str(dr)]["skill"] for dr in drs]
         all_ys.extend(ys)
         color = DEFAULT_COLORS[idx % len(DEFAULT_COLORS)]
         marker = DEFAULT_MARKERS[idx % len(DEFAULT_MARKERS)]

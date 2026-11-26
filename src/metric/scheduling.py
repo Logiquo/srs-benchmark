@@ -78,7 +78,6 @@ class SchedulingMetric(BaseMetric[dict[int, tuple[float, float]]]):
 
     def aggregate(self, user_scores: list[dict[int, tuple[float, float]]]) -> dict[str, Any]:
         by_dr: dict[str, Any] = {}
-        skills: list[float] = []
         for dr in self.target_drs:
             raws = [u[dr][0] for u in user_scores if dr in u]
             oracles = [u[dr][1] for u in user_scores if dr in u]
@@ -89,8 +88,6 @@ class SchedulingMetric(BaseMetric[dict[int, tuple[float, float]]]):
                 confidence_level=self.confidence_level,
                 seed=self.seed,
             )
-            if np.isfinite(st.mean):
-                skills.append(st.mean)
             by_dr[str(dr)] = {
                 "skill": st.mean,
                 "ci_low": st.ci_low,
@@ -98,7 +95,4 @@ class SchedulingMetric(BaseMetric[dict[int, tuple[float, float]]]):
                 "raw": float(np.mean(raws)) if raws else float("nan"),
                 "n": st.n,
             }
-        return {
-            "mean_skill": float(np.mean(skills)) if skills else float("nan"),
-            "by_dr": by_dr,
-        }
+        return by_dr

@@ -45,7 +45,10 @@ def test_logloss_auc_and_bootstrap_ci():
     assert compute_logloss(y, p) < 0.35
     assert compute_auc(y, p) == 1.0
 
-    ci = bootstrap_mean_ci([1.0, 2.0, 3.0, 4.0, float("nan")], n_resamples=200, seed=0)
+    ci_strict = bootstrap_mean_ci([1.0, 2.0, 3.0, 4.0, float("nan")], n_resamples=200, seed=0)
+    assert ci_strict.n == 4
+    assert np.isnan(ci_strict.mean)
+    ci = bootstrap_mean_ci([1.0, 2.0, 3.0, 4.0], n_resamples=200, seed=0)
     assert ci.n == 4
     assert np.isclose(ci.mean, 2.5)
     assert ci.ci_low <= ci.mean <= ci.ci_high
@@ -65,7 +68,7 @@ def test_default_metrics_protocol_end_to_end():
         agg = m.aggregate([u1, u2])
         assert isinstance(agg, dict)
         if m.name == "scheduling":
-            assert "mean_skill" in agg and "90" in agg["by_dr"]
-            assert "ci_low" in agg["by_dr"]["90"]
+            assert "90" in agg
+            assert "ci_low" in agg["90"]
         else:
             assert agg["n"] == 2 and "mean" in agg

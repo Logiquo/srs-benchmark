@@ -22,10 +22,14 @@ def bootstrap_mean_ci(
     n_resamples: int = 1000,
     confidence_level: float = 0.95,
     seed: int = 42,
+    strict_nan: bool = True,
 ) -> SummaryStat:
     """User-level mean and percentile bootstrap confidence interval."""
-    arr = np.asarray(values, dtype=np.float64)
-    arr = arr[np.isfinite(arr)]
+    raw = np.asarray(values, dtype=np.float64)
+    finite_mask = np.isfinite(raw)
+    if strict_nan and len(raw) > 0 and not finite_mask.all():
+        return SummaryStat(float("nan"), float("nan"), float("nan"), int(finite_mask.sum()))
+    arr = raw[finite_mask]
     n = len(arr)
     if n == 0:
         return SummaryStat(float("nan"), float("nan"), float("nan"), 0)
@@ -48,12 +52,15 @@ def bootstrap_ratio_ci(
     n_resamples: int = 1000,
     confidence_level: float = 0.95,
     seed: int = 42,
+    strict_nan: bool = True,
 ) -> SummaryStat:
     """User-level ratio-of-means (mean(num) / mean(den)) and percentile bootstrap CI."""
-    num = np.asarray(numerators, dtype=np.float64)
-    den = np.asarray(denominators, dtype=np.float64)
-    valid = np.isfinite(num) & np.isfinite(den)
-    num, den = num[valid], den[valid]
+    num_raw = np.asarray(numerators, dtype=np.float64)
+    den_raw = np.asarray(denominators, dtype=np.float64)
+    valid = np.isfinite(num_raw) & np.isfinite(den_raw)
+    if strict_nan and len(num_raw) > 0 and not valid.all():
+        return SummaryStat(float("nan"), float("nan"), float("nan"), int(valid.sum()))
+    num, den = num_raw[valid], den_raw[valid]
     n = len(num)
     if n == 0 or float(np.mean(den)) <= 0.0:
         return SummaryStat(float("nan"), float("nan"), float("nan"), n)

@@ -331,8 +331,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         .filter(a => selected.has(a))
         .map(algo => {
           const d = st[algo];
-          const dr90 = d.scheduling.by_dr["90"];
-          const dr80 = d.scheduling.by_dr["80"];
+          const dr90 = d.scheduling["90"];
+          const dr80 = d.scheduling["80"];
           return {
             name: algo,
             scheduling_90: dr90.skill,
@@ -360,12 +360,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const zero = isDark ? "#64748b" : "#94a3b8";
 
       const sorted = [...rows]
-        .filter(r => drs.some(dr => r.raw.scheduling.by_dr[String(dr)].skill != null))
+        .filter(r => drs.some(dr => r.raw.scheduling[String(dr)].skill != null))
         .sort((a, b) => (b.scheduling_90 ?? -Infinity) - (a.scheduling_90 ?? -Infinity));
       const traces = sorted.map(r => {
-        const ys = drs.map(dr => r.raw.scheduling.by_dr[String(dr)].skill);
+        const ys = drs.map(dr => r.raw.scheduling[String(dr)].skill);
         const ci = drs.map(dr => {
-          const x = r.raw.scheduling.by_dr[String(dr)];
+          const x = r.raw.scheduling[String(dr)];
           return (x.ci_high - x.ci_low) / 2;
         });
         return {

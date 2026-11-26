@@ -35,8 +35,8 @@ def format_leaderboard_markdown(summary: dict[str, Any], *, stage: str = "all") 
         ),
     )
 
-    best_s90 = max(_finite([stage_data[a]["scheduling"]["by_dr"]["90"]["skill"] for a in algos]), default=float("nan"))
-    best_s80 = max(_finite([stage_data[a]["scheduling"]["by_dr"]["80"]["skill"] for a in algos]), default=float("nan"))
+    best_s90 = max(_finite([stage_data[a]["scheduling"]["90"]["skill"] for a in algos]), default=float("nan"))
+    best_s80 = max(_finite([stage_data[a]["scheduling"]["80"]["skill"] for a in algos]), default=float("nan"))
     best_ll = min(_finite([stage_data[a]["log_loss"]["mean"] for a in algos]), default=float("nan"))
     best_auc = max(_finite([stage_data[a]["auc"]["mean"] for a in algos]), default=float("nan"))
 
@@ -63,9 +63,8 @@ def format_leaderboard_markdown(summary: dict[str, Any], *, stage: str = "all") 
     ]
     for algo in algos:
         d = stage_data[algo]
-        by_dr = d["scheduling"]["by_dr"]
-        dr90 = by_dr["90"]
-        dr80 = by_dr["80"]
+        dr90 = d["scheduling"]["90"]
+        dr80 = d["scheduling"]["80"]
         ll = d["log_loss"]
         auc = d["auc"]
 

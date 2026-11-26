@@ -117,15 +117,22 @@ def evaluate_predictions(
         for stage in cfg.stages
     }
 
+    user_ids = cfg.load_user_ids(split)
     users_eval, total_rev = 0, 0
-    for uid in cfg.load_user_ids(split):
+    users_skipped_empty = 0
+    missing_by_algo: dict[str, list[int]] = {a: [] for a in algos}
+    for uid in user_ids:
         user = load_user_data(cfg.data_dir, uid, processed_dir=cfg.processed_dir)
         idx, y, dt, dl = extract_eval_arrays(user.revlogs, mode=mode, follow_up_days=horizon, max_interval_days=cfg.max_interval_days)
         if len(idx) == 0:
+            users_skipped_empty += 1
             continue
 
         preds = {a: _load_aligned(pred_root / a / f"user_{uid}.parquet", idx, cfg.target_drs) for a in algos}
-        if any(v is None for v in preds.values()):
+        missing = [a for a, v in preds.items() if v is None]
+        if missing:
+            for a in missing:
+                missing_by_algo[a].append(uid)
             continue
 
         users_eval += 1
@@ -143,6 +150,16 @@ def evaluate_predictions(
                         m.score_user(y=y[smask], delta_t=dt[smask], delta_lapse=dl[smask], p_recall=p_all[smask], intervals=i_slice)
                     )
 
+    skipped_missing = {a: len(uids) for a, uids in missing_by_algo.items() if uids}
+    if skipped_missing:
+        import warnings
+
+        details = ", ".join(f"{a}={n}" for a, n in sorted(skipped_missing.items()))
+        warnings.warn(
+            f"Skipped users due to missing/misaligned prediction parquets ({mode}/{split}): {details}",
+            stacklevel=2,
+        )
+
     summary: dict[str, Any] = {
         "meta": {
             "mode": mode,
@@ -150,7 +167,10 @@ def evaluate_predictions(
             "follow_up_days": horizon,
             "target_drs": list(cfg.target_drs),
             "primary_dr": cfg.primary_dr,
+            "n_users_requested": len(user_ids),
             "n_users_evaluated": users_eval,
+            "n_users_skipped_empty": users_skipped_empty,
+            "n_users_skipped_missing": skipped_missing,
             "total_test_reviews": total_rev,
         },
         "stages": {

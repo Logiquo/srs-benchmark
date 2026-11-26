@@ -21,11 +21,24 @@ class PredictionOutput:
         n = len(self.review_idx)
         if self.p_recall.shape != (n,):
             raise ValueError(f"p_recall shape {self.p_recall.shape} != ({n},)")
+        if n > 0 and not (np.isfinite(self.p_recall).all() or np.isnan(self.p_recall).all()):
+            raise ValueError("p_recall must be either all finite or all NaN")
+
+        ivl_all_nan: bool | None = None
         for dr in target_drs:
             if dr not in self.intervals:
                 raise ValueError(f"Missing predicted interval for DR={dr}%")
-            if self.intervals[dr].shape != (n,):
-                raise ValueError(f"intervals[{dr}] shape {self.intervals[dr].shape} != ({n},)")
+            ivl = self.intervals[dr]
+            if ivl.shape != (n,):
+                raise ValueError(f"intervals[{dr}] shape {ivl.shape} != ({n},)")
+            if n > 0:
+                is_all_nan = bool(np.isnan(ivl).all())
+                if not (np.isfinite(ivl).all() or is_all_nan):
+                    raise ValueError(f"intervals[{dr}] must be either all finite or all NaN")
+                if ivl_all_nan is None:
+                    ivl_all_nan = is_all_nan
+                elif ivl_all_nan != is_all_nan:
+                    raise ValueError("intervals must be consistently all finite or all NaN across all DRs")
 
 
 class BaseScheduler(Protocol):
