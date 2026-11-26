@@ -43,8 +43,15 @@ def plot_scheduling_efficiency(
     n_users = meta["n_users_evaluated"]
     total_reviews = meta["total_test_reviews"]
 
-    algos = sorted(
-        stage_data.keys(),
+    algos = [
+        a
+        for a in stage_data
+        if any(
+            np.isfinite(stage_data[a]["scheduling"]["by_dr"][str(dr)]["skill"])
+            for dr in drs
+        )
+    ]
+    algos.sort(
         key=lambda a: stage_data[a]["scheduling"].get("mean_skill", float("-inf")),
         reverse=True,
     )

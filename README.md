@@ -160,6 +160,16 @@ Classic rule-based and parameterized SuperMemo-2 schedulers:
 - **`sm2_anki`** (7 params | IL/FIL, G): Parameterized Anki 24.11 SM-2 scheduler (graduating/easy/hard/new intervals, starting ease, easy bonus, interval multiplier, early vs. non-early review rules) with $0.9^{t/\mathrm{ivl}}$ forgetting curve and closed-form interval inversion. Trained with Adam (`lr=0.04`, 5 epochs) + CosineAnnealingLR and Anki parameter clipping.
 - **`sm2_trainable`** (6 params | IL/FIL, G): Differentiable SM-2 with quadratic ease-factor update, $0.9^{t/\mathrm{ivl}}$ forgetting curve, and closed-form interval inversion. Trained with Adam (`lr=0.04`, 5 epochs) + CosineAnnealingLR and parameter clipping.
 
+### Logistic Regression (`src/algorithm/logistic_regression/`)
+
+- **`logistic_regression`** (34 params | IL, FIL, G, SR): 34-feature logistic regression matching the official reference (`AdamW(lr=0.2, wd=0.3, betas=(0.0, 0.85))` + CosineAnnealingLR, quartic recency weighting, 10 epochs). Intervals are inverted in closed form across the piecewise-linear log-time branches (`same-day` vs. `non-same-day`).
+
+### Statistical Baselines (`src/algorithm/baseline/`)
+
+- **`avg`** (0 params | ---): Strictly causal running mean of prior review outcomes (starting at `0.9`).
+- **`moving_avg`** (0 params | ---): Strictly causal online logit moving average ($\ell \leftarrow \ell + 0.3(y - \sigma(\ell))$, initialized at $\ell = 1.2$).
+- *Special treatment:* Neither baseline models a forgetting curve $R(t)$, so both output `intervals = NaN` (propagating cleanly to `NaN` / `—` in Scheduling Efficiency and excluded from scheduling curves) and serve strictly as LogLoss / AUC baselines.
+
 ---
 
 ## How to Run

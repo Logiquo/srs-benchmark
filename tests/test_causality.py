@@ -46,7 +46,11 @@ def assert_no_future_leakage(
     )
     for dr in target_drs:
         np.testing.assert_allclose(
-            pred_orig.intervals[dr][m_orig], pred_fut.intervals[dr][m_fut], rtol=0, atol=1e-6
+            pred_orig.intervals[dr][m_orig],
+            pred_fut.intervals[dr][m_fut],
+            rtol=0,
+            atol=1e-6,
+            equal_nan=True,
         )
 
     # 2. Mutate ONLY row k's own rating & duration -> prediction at row k itself must not change
@@ -67,7 +71,10 @@ def assert_no_future_leakage(
         )
         for dr in target_drs:
             assert np.isclose(
-                pred_orig.intervals[dr][pos_orig[0]], pred_cur.intervals[dr][pos_cur[0]], atol=1e-6
+                pred_orig.intervals[dr][pos_orig[0]],
+                pred_cur.intervals[dr][pos_cur[0]],
+                atol=1e-6,
+                equal_nan=True,
             )
 
 

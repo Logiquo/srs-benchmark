@@ -33,6 +33,9 @@ _BUILTIN_MODULES = {
     "sm2": "algorithm.sm2",
     "sm2_anki": "algorithm.sm2",
     "sm2_trainable": "algorithm.sm2",
+    "avg": "algorithm.baseline",
+    "moving_avg": "algorithm.baseline",
+    "logistic_regression": "algorithm.logistic_regression",
 }
 
 

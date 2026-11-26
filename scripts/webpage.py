@@ -359,7 +359,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const grid = isDark ? "#1f2937" : "#e2e8f0";
       const zero = isDark ? "#64748b" : "#94a3b8";
 
-      const sorted = [...rows].sort((a, b) => b.scheduling_90 - a.scheduling_90);
+      const sorted = [...rows]
+        .filter(r => drs.some(dr => r.raw.scheduling.by_dr[String(dr)].skill != null))
+        .sort((a, b) => (b.scheduling_90 ?? -Infinity) - (a.scheduling_90 ?? -Infinity));
       const traces = sorted.map(r => {
         const ys = drs.map(dr => r.raw.scheduling.by_dr[String(dr)].skill);
         const ci = drs.map(dr => {
