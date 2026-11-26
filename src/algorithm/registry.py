@@ -30,6 +30,9 @@ _BUILTIN_MODULES = {
     "dash_mcm": "algorithm.dash",
     "dash_act_r": "algorithm.dash",
     "act_r": "algorithm.act_r",
+    "sm2": "algorithm.sm2",
+    "sm2_anki": "algorithm.sm2",
+    "sm2_trainable": "algorithm.sm2",
 }
 
 

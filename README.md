@@ -152,6 +152,14 @@ Memory models based on Difficulty, Ability, and Study History ([DASH thesis](htt
 
 - **`act_r`** (5 params | IL/FIL, SR): Declarative memory activation model ([paper](http://act-r.psy.cmu.edu/wordpress/wp-content/themes/ACT-R/workshops/2003/proceedings/46.pdf)). Computes base-level activation recursively from cumulative presentation times (without using review grades) and maps activation to recall via a logistic threshold. Trained with Adam (`lr=0.04`, 5 epochs, clipped to reference bounds, 64-presentation training cutoff) + CosineAnnealingLR; intervals inverted via 30-step vectorized log-space bisection.
 
+### SM-2 Family (`src/algorithm/sm2/`)
+
+Classic rule-based and parameterized SuperMemo-2 schedulers:
+- **`sm2`** (0 trainable params | G): Classic SuperMemo-2 with fixed ease-factor update ($EF \ge 1.3$, initial intervals 1d / 6d).
+  - *Special treatment:* Because classic SM-2 has no forgetting curve and does not predict recall probabilities, it outputs `p_recall = NaN` (propagating cleanly to `NaN` / `—` in LogLoss and AUC) and emits its rule-based interval directly across all target DRs.
+- **`sm2_anki`** (7 params | IL/FIL, G): Parameterized Anki 24.11 SM-2 scheduler (graduating/easy/hard/new intervals, starting ease, easy bonus, interval multiplier, early vs. non-early review rules) with $0.9^{t/\mathrm{ivl}}$ forgetting curve and closed-form interval inversion. Trained with Adam (`lr=0.04`, 5 epochs) + CosineAnnealingLR and Anki parameter clipping.
+- **`sm2_trainable`** (6 params | IL/FIL, G): Differentiable SM-2 with quadratic ease-factor update, $0.9^{t/\mathrm{ivl}}$ forgetting curve, and closed-form interval inversion. Trained with Adam (`lr=0.04`, 5 epochs) + CosineAnnealingLR and parameter clipping.
+
 ---
 
 ## How to Run

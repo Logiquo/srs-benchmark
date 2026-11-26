@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -407,23 +408,34 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function renderTable(rows) {
+      const numVal = (v) => (v == null || Number.isNaN(v)) ? null : v;
       const sorted = [...rows].sort((a, b) => {
         if (sortKey === "name") return sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
-        return sortAsc ? a[sortKey] - b[sortKey] : b[sortKey] - a[sortKey];
+        const av = numVal(a[sortKey]), bv = numVal(b[sortKey]);
+        if (av === null && bv === null) return 0;
+        if (av === null) return 1;
+        if (bv === null) return -1;
+        return sortAsc ? av - bv : bv - av;
       });
-      const best90 = Math.max(...rows.map(r => r.scheduling_90));
-      const best80 = Math.max(...rows.map(r => r.scheduling_80));
-      const bestLl = Math.min(...rows.map(r => r.log_loss));
-      const bestAuc = Math.max(...rows.map(r => r.auc));
+      const finite = (key) => rows.map(r => numVal(r[key])).filter(v => v !== null);
+      const best90 = Math.max(...finite("scheduling_90"));
+      const best80 = Math.max(...finite("scheduling_80"));
+      const bestLl = Math.min(...finite("log_loss"));
+      const bestAuc = Math.max(...finite("auc"));
+      const fmt = (v, ci, signed) => {
+        if (v == null || Number.isNaN(v)) return "—";
+        const s = (signed && v >= 0 ? "+" : "") + v.toFixed(4);
+        return ci == null || Number.isNaN(ci) ? s : `${s} <span class="ci">± ${ci.toFixed(4)}</span>`;
+      };
 
       const tbody = document.querySelector("#leaderboard tbody");
       tbody.innerHTML = sorted.map(r => `
         <tr>
           <td><span class="dot" style="background:${colorMap[r.name]};margin-right:7px;"></span><code>${r.name}</code></td>
-          <td class="${r.scheduling_90 === best90 ? "best" : ""}">${r.scheduling_90 >= 0 ? "+" : ""}${r.scheduling_90.toFixed(4)} <span class="ci">± ${r.scheduling_90_ci.toFixed(4)}</span></td>
-          <td class="${r.scheduling_80 === best80 ? "best" : ""}">${r.scheduling_80 >= 0 ? "+" : ""}${r.scheduling_80.toFixed(4)} <span class="ci">± ${r.scheduling_80_ci.toFixed(4)}</span></td>
-          <td class="${r.log_loss === bestLl ? "best" : ""}">${r.log_loss.toFixed(4)} <span class="ci">± ${r.log_loss_ci.toFixed(4)}</span></td>
-          <td class="${r.auc === bestAuc ? "best" : ""}">${r.auc.toFixed(4)} <span class="ci">± ${r.auc_ci.toFixed(4)}</span></td>
+          <td class="${r.scheduling_90 === best90 ? "best" : ""}">${fmt(r.scheduling_90, r.scheduling_90_ci, true)}</td>
+          <td class="${r.scheduling_80 === best80 ? "best" : ""}">${fmt(r.scheduling_80, r.scheduling_80_ci, true)}</td>
+          <td class="${r.log_loss === bestLl ? "best" : ""}">${fmt(r.log_loss, r.log_loss_ci, false)}</td>
+          <td class="${r.auc === bestAuc ? "best" : ""}">${fmt(r.auc, r.auc_ci, false)}</td>
           <td>${r.n}</td>
         </tr>
       `).join("");
@@ -501,6 +513,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 """
 
 
+def _sanitize_json(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
 def build_webpage(
     summaries: dict[str, dict[str, Any]],
     out_path: Path,
@@ -508,7 +530,7 @@ def build_webpage(
     split: str,
 ) -> Path:
     html = HTML_TEMPLATE.replace("__SPLIT__", split).replace(
-        "__PAYLOAD_JSON__", json.dumps(summaries, separators=(",", ":"))
+        "__PAYLOAD_JSON__", json.dumps(_sanitize_json(summaries), separators=(",", ":"), allow_nan=False)
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")

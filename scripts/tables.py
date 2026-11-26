@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -23,17 +24,25 @@ def format_leaderboard_markdown(summary: dict[str, Any], *, stage: str = "all") 
     if not stage_data:
         return "*No results available.*"
 
+    def _finite(vals: list[float]) -> list[float]:
+        return [v for v in vals if math.isfinite(v)]
+
     algos = sorted(
         stage_data.keys(),
-        key=lambda a: stage_data[a]["log_loss"]["mean"],
+        key=lambda a: (
+            not math.isfinite(stage_data[a]["log_loss"]["mean"]),
+            stage_data[a]["log_loss"]["mean"],
+        ),
     )
 
-    best_s90 = max(stage_data[a]["scheduling"]["by_dr"]["90"]["skill"] for a in algos)
-    best_s80 = max(stage_data[a]["scheduling"]["by_dr"]["80"]["skill"] for a in algos)
-    best_ll = min(stage_data[a]["log_loss"]["mean"] for a in algos)
-    best_auc = max(stage_data[a]["auc"]["mean"] for a in algos)
+    best_s90 = max(_finite([stage_data[a]["scheduling"]["by_dr"]["90"]["skill"] for a in algos]), default=float("nan"))
+    best_s80 = max(_finite([stage_data[a]["scheduling"]["by_dr"]["80"]["skill"] for a in algos]), default=float("nan"))
+    best_ll = min(_finite([stage_data[a]["log_loss"]["mean"] for a in algos]), default=float("nan"))
+    best_auc = max(_finite([stage_data[a]["auc"]["mean"] for a in algos]), default=float("nan"))
 
     def fmt_ci(val: float, lo: float, hi: float, *, best: bool, signed: bool = False) -> str:
+        if not math.isfinite(val):
+            return "—"
         half = (hi - lo) / 2.0
         text = f"{val:+.4f} ± {half:.4f}" if signed else f"{val:.4f} ± {half:.4f}"
         return f"**{text}**" if best else text

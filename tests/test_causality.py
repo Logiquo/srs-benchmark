@@ -41,7 +41,9 @@ def assert_no_future_leakage(
     m_orig = pred_orig.review_idx < k
     m_fut = pred_fut.review_idx < k
     np.testing.assert_array_equal(pred_orig.review_idx[m_orig], pred_fut.review_idx[m_fut])
-    np.testing.assert_allclose(pred_orig.p_recall[m_orig], pred_fut.p_recall[m_fut], rtol=0, atol=1e-6)
+    np.testing.assert_allclose(
+        pred_orig.p_recall[m_orig], pred_fut.p_recall[m_fut], rtol=0, atol=1e-6, equal_nan=True
+    )
     for dr in target_drs:
         np.testing.assert_allclose(
             pred_orig.intervals[dr][m_orig], pred_fut.intervals[dr][m_fut], rtol=0, atol=1e-6
@@ -60,7 +62,9 @@ def assert_no_future_leakage(
     pos_orig = np.where(pred_orig.review_idx == k)[0]
     pos_cur = np.where(pred_cur.review_idx == k)[0]
     if len(pos_orig) == 1 and len(pos_cur) == 1:
-        assert np.isclose(pred_orig.p_recall[pos_orig[0]], pred_cur.p_recall[pos_cur[0]], atol=1e-6)
+        assert np.isclose(
+            pred_orig.p_recall[pos_orig[0]], pred_cur.p_recall[pos_cur[0]], atol=1e-6, equal_nan=True
+        )
         for dr in target_drs:
             assert np.isclose(
                 pred_orig.intervals[dr][pos_orig[0]], pred_cur.intervals[dr][pos_cur[0]], atol=1e-6

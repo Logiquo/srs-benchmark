@@ -10,8 +10,11 @@ from metric.stats import bootstrap_mean_ci
 
 
 def compute_logloss(y: np.ndarray, p_recall: np.ndarray, *, eps: float = 1e-6) -> float:
-    """Binary cross-entropy (Log Loss)."""
-    p = np.clip(np.asarray(p_recall, dtype=np.float64), eps, 1.0 - eps)
+    """Binary cross-entropy (Log Loss; returns NaN if predictions contain NaN/Inf)."""
+    p_raw = np.asarray(p_recall, dtype=np.float64)
+    if len(p_raw) == 0 or not np.isfinite(p_raw).all():
+        return float("nan")
+    p = np.clip(p_raw, eps, 1.0 - eps)
     return float(log_loss(np.asarray(y, dtype=np.int32), p, labels=[0, 1]))
 
 
