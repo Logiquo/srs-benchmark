@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_inf = sub.add_parser("infer", help="Run prequential inference and cache prediction parquets")
     p_inf.add_argument("--algo", required=True, help="Registered scheduler name")
-    p_inf.add_argument("--split", default="dev", help="User split name (e.g. dev, full)")
+    p_inf.add_argument("--split", default="dev", help="User split name (e.g. dev, eval)")
     p_inf.add_argument("--mode", choices=["day", "sec"], default="day")
     p_inf.add_argument("--workers", type=int, default=None)
     p_inf.add_argument("--overwrite", action="store_true")

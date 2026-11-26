@@ -1,0 +1,11 @@
+# 10 stratified dev users (1 per review-count decile from eval.txt)
+200
+771
+806
+1242
+1676
+2102
+2310
+2883
+2960
+4752
