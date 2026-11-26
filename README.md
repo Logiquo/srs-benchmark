@@ -56,8 +56,6 @@ $$
 \mathrm{LogLoss} = -\frac{1}{N} \sum_{i=1}^{N} \Big[ y_i \log(\hat{p}_i) + (1 - y_i) \log(1 - \hat{p}_i) \Big]
 $$
 
-with $\hat{p}_i$ clipped to $[10^{-15}, 1 - 10^{-15}]$ for numerical stability.
-
 ### 3. AUC (Area Under the ROC Curve)
 
 **What it measures:** Rank-order discrimination—the probability that a randomly chosen recalled review ($y_i = 1$) receives a higher predicted recall probability than a randomly chosen lapsed review ($y_j = 0$). AUC is invariant to monotone probability rescaling and therefore isolates discrimination from calibration. Higher is better ($0.5$ is random, $1.0$ is perfect).

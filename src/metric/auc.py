@@ -9,14 +9,13 @@ from metric.base import BaseMetric
 from metric.stats import bootstrap_mean_ci
 
 
-def compute_auc(y: np.ndarray, p_recall: np.ndarray, *, eps: float = 1e-6) -> float:
+def compute_auc(y: np.ndarray, p_recall: np.ndarray) -> float:
     """Area Under the ROC Curve (returns NaN when single class or non-finite predictions)."""
     y_int = np.asarray(y, dtype=np.int32)
     p_raw = np.asarray(p_recall, dtype=np.float64)
     if len(np.unique(y_int)) < 2 or not np.isfinite(p_raw).all():
         return float("nan")
-    p = np.clip(p_raw, eps, 1.0 - eps)
-    return float(roc_auc_score(y_int, p))
+    return float(roc_auc_score(y_int, p_raw))
 
 
 class AUCMetric(BaseMetric[float]):
