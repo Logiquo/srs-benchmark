@@ -5,8 +5,10 @@ import math
 import torch
 from torch import Tensor
 
+from algorithm.base import PredictionOutput
 from algorithm.registry import register_scheduler
 from benchmark.config import Mode
+from benchmark.data import UserData
 
 from .base import FSRSBase, FSRSScheduler
 from .v7_penalty import fsrs7_interval_growth_penalty
@@ -198,6 +200,11 @@ class FSRSv7(FSRSScheduler):
 
     def _build_model(self, mode: Mode) -> FSRS7:
         return FSRS7(mode, sched_penalties=self.sched_penalties).to(self.device)
+
+    def predict_user(self, user: UserData, target_drs: list[int], mode: Mode) -> PredictionOutput:
+        # Official FSRS-7 always runs on fractional second-level intervals (--short --secs),
+        # even when evaluated on day-level reviews.
+        return super().predict_user(user, target_drs, "sec")
 
 
 @register_scheduler("fsrs_v7_default")
