@@ -26,7 +26,7 @@ While the original benchmark focused primarily on next-review recall probability
 
 ## Metric
 
-Every scheduler is evaluated on three complementary metrics across all users (macro-averaged across users with 95% bootstrap confidence intervals):
+Every scheduler is evaluated on three complementary metrics across all users (user-level macro-averaged with 95% bootstrap confidence intervals):
 
 ### 1. Scheduling Efficiency (Future-Lapse Monotonicity Elementary Quantile Score)
 
@@ -38,10 +38,10 @@ $$
 s_i(I_i, \tau) = \mathbf{1}[\Delta_i \le I_i] \cdot \Big[ -(1-\tau)\,\mathbf{1}[I_i \ge \Delta_{\mathrm{lapse}, i}] + \tau\,\mathbf{1}[Y_i = 1 \;\land\; I_i < \Delta_{\mathrm{lapse}, i}] \Big]
 $$
 
-To eliminate right-censoring bias near the end of a user's log without peeking at future outcomes, only reviews occurring at least $H = 180$ calendar days before the end of that user's review log are scored. The normalized **Scheduling Skill Score** at quantile $\tau$ is:
+To eliminate right-censoring bias near the end of a user's log without peeking at future outcomes, only reviews occurring at least $H = 180$ calendar days before the end of that user's review log are scored. For each user $u \in \{1, \dots, U\}$, let $\bar{s}_u(\tau) = \frac{1}{N_u}\sum_{i=1}^{N_u} s_{u,i}(I_{u,i}, \tau)$ be the user's mean raw score and $\bar{o}_u(\tau) = \frac{1}{N_u}\sum_{i=1}^{N_u} \tau\, Y_{u,i}$ be the user's mean oracle score. The aggregate **Scheduling Skill Score** across users is the ratio of user-level means (preserving strict properness while avoiding small-denominator variance from low-retention users):
 
 $$
-\mathrm{Skill}(\tau) = \frac{\sum_i s_i(I_i, \tau)}{\sum_i \tau\, Y_i}
+\mathrm{Skill}(\tau) = \frac{\frac{1}{U}\sum_{u=1}^{U} \bar{s}_u(\tau)}{\frac{1}{U}\sum_{u=1}^{U} \bar{o}_u(\tau)}
 $$
 
 where $\mathrm{Skill} = 1.0$ is the oracle upper bound, $\mathrm{Skill} = 0.0$ corresponds to the trivial $I_i = 0$ baseline, and $\mathrm{Skill} < 0$ indicates intervals worse than trivial scheduling. Overall scheduling efficiency is summarized in the leaderboards by `Scheduling@90%` ($\tau = 0.10$) and `Scheduling@80%` ($\tau = 0.20$), alongside the full curve across all 8 target DRs.
