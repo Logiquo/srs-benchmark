@@ -20,27 +20,43 @@ REFIT_REVIEW_COUNTS: tuple[int, ...] = tuple(2**k for k in range(6, 25))  # 64, 
 class ReviewSequences:
     """Store each card history once and gather bounded prefixes in batches."""
 
-    def __init__(self, user: UserData, mode: Mode, max_seq_len: int = 64) -> None:
+    def __init__(
+        self,
+        user: UserData,
+        mode: Mode,
+        max_seq_len: int = 64,
+        *,
+        include_short_term: bool = True,
+    ) -> None:
         frame = user.revlogs
         column, scale = ("elapsed_seconds", 86400) if mode == "sec" else ("elapsed_days", 1)
         elapsed = frame[column].to_numpy(dtype=np.float64)
         ratings = frame["rating"].to_numpy()
         order = np.argsort(frame["card_id"].to_numpy(), kind="stable")
-        self.positions = np.empty_like(order)
-        self.positions[order] = np.arange(len(order))
+        positions = np.empty_like(order)
+        positions[order] = np.arange(len(order))
 
         counts = frame.groupby("card_id", sort=False).cumcount().to_numpy(dtype=np.int64)
         self.review_idx = np.flatnonzero(counts)
-        self.eligible = np.flatnonzero((counts > 0) & (counts <= max_seq_len) & (elapsed > 0))
-        self.lengths = counts.clip(max=max_seq_len)
+        keep = (
+            np.ones(len(frame), dtype=bool)
+            if mode == "sec" or include_short_term
+            else (elapsed != 0) | (counts == 0)
+        )
+        retained = np.concatenate(([0], keep[order].cumsum()))
+        self.ends = retained[positions]
+        raw_lengths = self.ends - retained[positions - counts]
+        self.eligible = np.flatnonzero((counts > 0) & (raw_lengths <= max_seq_len) & (elapsed > 0))
+        self.lengths = raw_lengths.clip(max=max_seq_len)
         self.elapsed = elapsed.clip(min=0) / scale
         self.labels = (ratings > 1).astype(np.float32)
-        self.events = np.column_stack((self.elapsed[order], ratings[order])).astype(np.float32)
+        history = order[keep[order]]
+        self.events = np.column_stack((self.elapsed[history], ratings[history])).astype(np.float32)
 
     def batch(self, rows: np.ndarray, device: torch.device) -> tuple[Tensor, Tensor, Tensor]:
         lengths = self.lengths[rows]
         offsets = np.arange(lengths.max())[:, None]
-        starts = self.positions[rows] - lengths
+        starts = self.ends[rows] - lengths
         history = self.events[starts + np.minimum(offsets, lengths - 1)]
         history[offsets >= lengths] = 0
         return (
@@ -61,7 +77,7 @@ def fit_initial_stabilities(
 ) -> np.ndarray:
     """Fit initial stability per rating from second reviews and fill missing ratings."""
     second_rows = rows[reviews.lengths[rows] == 1]
-    first_ratings = reviews.events[reviews.positions[second_rows] - 1, 1]
+    first_ratings = reviews.events[reviews.ends[second_rows] - 1, 1]
     prior = np.array(prior_values)
     estimates = {}
     counts = {}
@@ -287,6 +303,7 @@ def fit(
 class FSRSScheduler:
     model_type: type[FSRSBase]
     supported_modes: tuple[Mode, ...] = ("day", "sec")
+    include_short_term: bool = True
 
     def __init__(
         self,
@@ -303,7 +320,7 @@ class FSRSScheduler:
         return self.model_type(mode).to(self.device)
 
     def predict_user(self, user: UserData, target_drs: list[int], mode: Mode) -> PredictionOutput:
-        reviews = ReviewSequences(user, mode)
+        reviews = ReviewSequences(user, mode, include_short_term=self.include_short_term)
         review_idx = reviews.review_idx
         p_recall = np.empty(len(review_idx), dtype=np.float32)
         intervals = {dr: np.empty_like(p_recall) for dr in target_drs}

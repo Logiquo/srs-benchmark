@@ -99,3 +99,4 @@ class FSRS4(FSRSBase):
 class FSRSv4(FSRSScheduler):
     name = "fsrs_v4"
     model_type = FSRS4
+    include_short_term = False

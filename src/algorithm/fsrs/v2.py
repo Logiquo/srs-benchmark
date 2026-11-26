@@ -82,3 +82,4 @@ class FSRS2(FSRSBase):
 class FSRSv2(FSRSScheduler):
     name = "fsrs_v2"
     model_type = FSRS2
+    include_short_term = False

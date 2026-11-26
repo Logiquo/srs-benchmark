@@ -89,14 +89,25 @@ class HLRScheduler:
         frame = user.revlogs
         passed = frame["rating"].gt(1)
         cards = frame["card_id"]
-        counts = frame.groupby("card_id", sort=False).cumcount().to_numpy()
-        successes = (passed.groupby(cards, sort=False).cumsum() - passed).to_numpy()
-        review_idx = np.flatnonzero(counts)
-        history = np.column_stack((successes, counts - successes))[review_idx]
+        counts_series = frame.groupby("card_id", sort=False).cumcount()
+        counts = counts_series.to_numpy()
         column, scale = (
             ("elapsed_seconds", SECONDS_PER_DAY) if mode == "sec" else ("elapsed_days", 1)
         )
-        delta = frame[column].to_numpy(dtype=np.float64)[review_idx] / scale
+        raw_delta = frame[column].to_numpy(dtype=np.float64)
+        if mode == "day":
+            kept = frame["elapsed_days"].ne(0) | counts_series.eq(0)
+            kept_passed = kept & passed
+            prior_total = (kept.groupby(cards, sort=False).cumsum() - kept).to_numpy()
+            prior_successes = (
+                kept_passed.groupby(cards, sort=False).cumsum() - kept_passed
+            ).to_numpy()
+        else:
+            prior_total = counts
+            prior_successes = (passed.groupby(cards, sort=False).cumsum() - passed).to_numpy()
+        review_idx = np.flatnonzero(counts)
+        history = np.column_stack((prior_successes, prior_total - prior_successes))[review_idx]
+        delta = raw_delta[review_idx] / scale
         eligible = np.flatnonzero(delta > 0)
         features = torch.as_tensor(np.sqrt(history), dtype=torch.float32, device=self.device)
         elapsed = torch.as_tensor(delta.clip(min=0), dtype=torch.float32, device=self.device)

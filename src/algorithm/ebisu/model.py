@@ -100,6 +100,8 @@ class EbisuV2Scheduler:
                 p_recall.append(predict_recall(model, elapsed))
                 for dr, values in intervals.items():
                     values.append(recall_interval(model, dr / 100))
+                if mode == "day" and delta == 0:
+                    continue
             models[card_id] = update_recall(model, rating > 1, elapsed)
 
         return PredictionOutput(

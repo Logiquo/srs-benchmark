@@ -44,3 +44,4 @@ class FSRS4_5(FSRS4):
 class FSRSv4dot5(FSRSScheduler):
     name = "fsrs_v4_5"
     model_type = FSRS4_5
+    include_short_term = False

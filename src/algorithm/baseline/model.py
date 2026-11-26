@@ -10,6 +10,11 @@ from benchmark.config import Mode
 from benchmark.data import UserData
 
 
+def _active(user: UserData, mode: Mode) -> np.ndarray:
+    column = "elapsed_seconds" if mode == "sec" else "elapsed_days"
+    return user.revlogs[column].to_numpy() > 0
+
+
 def _output(p_recall: np.ndarray, target_drs: list[int]) -> PredictionOutput:
     return PredictionOutput(
         np.arange(len(p_recall)),
@@ -25,8 +30,10 @@ class AvgScheduler:
 
     def predict_user(self, user: UserData, target_drs: list[int], mode: Mode) -> PredictionOutput:
         passed = user.revlogs["rating"].to_numpy() > 1
-        p_recall = np.full(len(passed), 0.9)
-        p_recall[1:] = np.cumsum(passed[:-1]) / np.arange(1, len(passed))
+        active = _active(user, mode)
+        prior_count = np.cumsum(active) - active
+        prior_pass = np.cumsum(active & passed) - (active & passed)
+        p_recall = np.where(prior_count > 0, prior_pass / np.maximum(prior_count, 1), 0.9)
         return _output(p_recall, target_drs)
 
 
@@ -37,10 +44,12 @@ class MovingAvgScheduler:
 
     def predict_user(self, user: UserData, target_drs: list[int], mode: Mode) -> PredictionOutput:
         passed = user.revlogs["rating"].to_numpy() > 1
+        active = _active(user, mode)
         p_recall = np.empty(len(passed))
         logit = 1.2
-        for i, outcome in enumerate(passed):
+        for i, (outcome, is_active) in enumerate(zip(passed, active, strict=True)):
             p = 1 / (1 + math.exp(-logit))
             p_recall[i] = p
-            logit += 0.3 * (int(outcome) - p)
+            if is_active:
+                logit += 0.3 * (int(outcome) - p)
         return _output(p_recall, target_drs)
