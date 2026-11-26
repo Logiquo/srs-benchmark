@@ -8,11 +8,19 @@ While the original benchmark focused primarily on next-review recall probability
 
 ### Day-level (Without Same-Day Reviews)
 
+<!-- RESULTS_TABLE_DAY_START -->
 *TBD — 1,000-user `eval` split results coming soon.*
+<!-- RESULTS_TABLE_DAY_END -->
+
+![Day-level Scheduling Efficiency](resources/scheduling_efficiency_day.png)
 
 ### Second-level (With Same-Day Reviews)
 
+<!-- RESULTS_TABLE_SEC_START -->
 *TBD — 1,000-user `eval` split results coming soon.*
+<!-- RESULTS_TABLE_SEC_END -->
+
+![Second-level Scheduling Efficiency](resources/scheduling_efficiency_sec.png)
 
 ---
 
@@ -36,7 +44,7 @@ $$
 \mathrm{Skill}(\tau) = \frac{\sum_i s_i(I_i, \tau)}{\sum_i \tau\, Y_i}
 $$
 
-where $\mathrm{Skill} = 1.0$ is the oracle upper bound, $\mathrm{Skill} = 0.0$ corresponds to the trivial $I_i = 0$ baseline, and $\mathrm{Skill} < 0$ indicates intervals worse than trivial scheduling. Overall scheduling efficiency is summarized by both $\mathrm{Skill}(0.10)$ (`DR = 90%`) and `mean_skill` across all 8 target DRs.
+where $\mathrm{Skill} = 1.0$ is the oracle upper bound, $\mathrm{Skill} = 0.0$ corresponds to the trivial $I_i = 0$ baseline, and $\mathrm{Skill} < 0$ indicates intervals worse than trivial scheduling. Overall scheduling efficiency is summarized in the leaderboards by `Scheduling@90%` ($\tau = 0.10$) and `Scheduling@80%` ($\tau = 0.20$), alongside the full curve across all 8 target DRs.
 
 ### 2. Log Loss (Binary Cross-Entropy)
 
