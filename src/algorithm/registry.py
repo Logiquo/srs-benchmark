@@ -23,6 +23,13 @@ _BUILTIN_MODULES = {
     "fsrs_v7_recency": "algorithm.fsrs.v7",
     "fsrs_v7_sched_penalties": "algorithm.fsrs.v7",
     "fsrs_v7_recency_sched_penalties": "algorithm.fsrs.v7",
+    "sbd": "algorithm.sbd",
+    "hlr": "algorithm.hlr",
+    "ebisu_v2": "algorithm.ebisu",
+    "dash": "algorithm.dash",
+    "dash_mcm": "algorithm.dash",
+    "dash_act_r": "algorithm.dash",
+    "act_r": "algorithm.act_r",
 }
 
 
