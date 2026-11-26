@@ -1,0 +1,35 @@
+# Default benchmark configuration for srs-benchmark
+
+[paths]
+data_dir = "data/anki-revlogs-10k-id"
+processed_dir = "data/processed"
+artifacts_dir = "artifacts"
+splits_dir = "configs/splits"
+
+[evaluation]
+# Target Desired Retention levels (%), ordered left-to-right on plots
+target_drs = [70, 80, 85, 88, 90, 92, 94, 96]
+primary_dr = 90
+
+# Unbiased calendar follow-up horizon (days before end of each user's log)
+follow_up_days = 180
+
+# Maximum valid elapsed interval (days) included in evaluation
+max_interval_days = 3650
+
+# Post-hoc lifecycle stages by cumulative review count (inclusive start, exclusive end; null = inf)
+[evaluation.stages]
+all = [0, -1]
+early = [0, 500]
+mid = [500, 5000]
+late = [5000, -1]
+
+[runner]
+workers = 8
+device = "cpu"
+overwrite = false
+
+[stats]
+bootstrap_samples = 1000
+confidence_level = 0.95
+seed = 42
