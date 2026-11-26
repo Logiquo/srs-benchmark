@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import torch
 from torch import Tensor
 
@@ -10,7 +11,7 @@ from algorithm.registry import register_scheduler
 from benchmark.config import Mode
 from benchmark.data import UserData
 
-from .base import FSRSBase, FSRSScheduler
+from .base import FSRSBase, FSRSScheduler, recency_weights
 from .v7_penalty import fsrs7_interval_growth_penalty
 
 PENALTY_W_1 = 0.5
@@ -69,6 +70,12 @@ class FSRS7(FSRSBase):
         )), persistent=False)
         self.register_buffer("_clip_lo", self.w.new_tensor(_CLIP_LO), persistent=False)
         self.register_buffer("_clip_hi", self.w.new_tensor(_CLIP_HI), persistent=False)
+
+    @staticmethod
+    def recency_weights(
+        size: int, *, floor: float = 0.0667, power: float = 11.25, endpoint: bool = False
+    ) -> np.ndarray:
+        return recency_weights(size, floor=floor, power=power, endpoint=endpoint)
 
     @torch.no_grad()
     def clipper(self) -> None:

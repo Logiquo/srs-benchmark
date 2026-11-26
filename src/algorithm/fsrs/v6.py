@@ -43,6 +43,7 @@ class FSRS6(FSRSBase):
 
     def __init__(self, mode: Mode) -> None:
         super().__init__(mode)
+        self.s_min = 0.0001 if mode == "sec" else 0.001
         self.register_buffer("_bounds", self.w.new_tensor(self.bounds))
         self.register_buffer("init_w_tensor", self.w.detach().clone(), persistent=False)
 

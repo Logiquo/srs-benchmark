@@ -139,7 +139,7 @@ class _ReviewSequences:
 def _fit(model: SBDModel, reviews: _ReviewSequences, rows: np.ndarray) -> None:
     device = model.w.device
     n = len(rows)
-    weights = (0.0667 + 0.9333 * np.linspace(0, 1, n) ** 11.25).astype(np.float32)
+    weights = (0.0667 + 0.9333 * np.linspace(0, 1, n, endpoint=False) ** 11.25).astype(np.float32)
     order = np.argsort(reviews.lengths[rows], kind="stable")
     batches = []
     for start in range(0, n, FIT_BATCH_SIZE):
