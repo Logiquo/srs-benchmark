@@ -333,6 +333,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           const d = st[algo];
           const dr90 = d.scheduling["90"];
           const dr80 = d.scheduling["80"];
+          const nUsers = Math.max(
+            0,
+            d.log_loss?.n ?? 0,
+            d.auc?.n ?? 0,
+            ...Object.values(d.scheduling || {}).map(v => v?.n ?? 0),
+          );
           return {
             name: algo,
             scheduling_90: dr90.skill,
@@ -343,7 +349,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             log_loss_ci: (d.log_loss.ci_high - d.log_loss.ci_low) / 2,
             auc: d.auc.mean,
             auc_ci: (d.auc.ci_high - d.auc.ci_low) / 2,
-            n: d.log_loss.n,
+            n: nUsers,
             raw: d,
           };
         });

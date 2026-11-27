@@ -88,8 +88,16 @@ def format_leaderboard_markdown(summary: dict[str, Any], *, stage: str = "all") 
         auc_str = fmt_ci(
             auc["mean"], auc["ci_low"], auc["ci_high"], best=abs(auc["mean"] - best_auc) < 1e-12
         )
+        n_users_algo = max(
+            [
+                int(ll.get("n", 0)),
+                int(auc.get("n", 0)),
+                *(int(v.get("n", 0)) for v in d["scheduling"].values()),
+            ],
+            default=0,
+        )
         lines.append(
-            f"| `{algo}` | {s90_str} | {s80_str} | {ll_str} | {auc_str} | {ll['n']} |"
+            f"| `{algo}` | {s90_str} | {s80_str} | {ll_str} | {auc_str} | {n_users_algo} |"
         )
     return "\n".join(lines)
 
