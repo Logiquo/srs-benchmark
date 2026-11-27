@@ -1,4 +1,4 @@
-# 1,000 double-leak-free eval users (disjoint from anki-rwkv 8k train AND srs-benchmark 5000..10000; span>=210d, day_reviews>=200)
+# 1,000 double-leak-free eval users (disjoint from anki-rwkv 8k train AND srs-benchmark 5000..10000; post-180d horizon valid for LogLoss/AUC/Scheduling)
 4
 5
 27
@@ -168,6 +168,7 @@
 831
 832
 836
+840
 844
 847
 849
@@ -279,7 +280,6 @@
 1406
 1408
 1409
-1415
 1425
 1427
 1440
@@ -466,7 +466,7 @@
 2243
 2253
 2254
-2265
+2263
 2266
 2267
 2275
@@ -512,6 +512,7 @@
 2470
 2471
 2477
+2487
 2489
 2499
 2503
@@ -919,7 +920,6 @@
 4592
 4594
 4603
-4604
 4619
 4620
 4621

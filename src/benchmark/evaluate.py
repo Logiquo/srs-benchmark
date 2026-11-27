@@ -163,6 +163,8 @@ def _eval_one_user(
                 for m in metric_list
             }
         scores[stage] = stage_scores
+    if not scores:
+        return uid, "empty", [], 0, {}
     return uid, "ok", [], len(idx), scores
 
 

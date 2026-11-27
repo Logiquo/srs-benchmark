@@ -103,8 +103,8 @@ All algorithms are evaluated on the **exact same 1,000 Anki users** defined in [
 To ensure **zero pretraining leakage** when comparing neural and non-neural models, all 1,000 evaluation users satisfy:
 - `user_id <= 4999` and disjoint from both the legacy 5k–10k RWKV pretraining split and the 8k `anki-rwkv` training split,
 - calendar log span $\ge 210$ days (guaranteeing $\ge 30$ days of scorable history before the 180-day follow-up cutoff),
-- $\ge 200$ day-level reviews, and
-- overall pass rate in $[0.05, 0.995]$.
+- $\ge 10$ scorable reviews after the 180-day follow-up cutoff in both `day` and `sec` modes, and
+- both recall and lapse outcomes present in the post-horizon evaluation window (so LogLoss, AUC, and Scheduling are all well-defined across all 1,000 users).
 
 All per-user logs are preprocessed into sorted, strictly observable review tables (no future columns) cached under `data/processed/user_<id>.parquet`.
 
