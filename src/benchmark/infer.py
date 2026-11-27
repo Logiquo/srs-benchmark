@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import tempfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
@@ -7,10 +9,10 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-from benchmark.config import BenchmarkConfig, Mode
-from benchmark.data import load_user_data
 from algorithm.base import PredictionOutput
 from algorithm.registry import create_scheduler
+from benchmark.config import BenchmarkConfig, Mode
+from benchmark.data import load_user_data
 
 
 def save_prediction_parquet(out_path: Path, pred: PredictionOutput, target_drs: tuple[int, ...]) -> None:
@@ -22,7 +24,15 @@ def save_prediction_parquet(out_path: Path, pred: PredictionOutput, target_drs: 
     for dr in target_drs:
         data[f"I_{dr}"] = pred.intervals[dr].astype(np.float32)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(data).to_parquet(out_path, index=False)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{out_path.name}.", suffix=".tmp", dir=out_path.parent)
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        pd.DataFrame(data).to_parquet(tmp_path, index=False)
+        os.replace(tmp_path, out_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def _infer_one_user(
