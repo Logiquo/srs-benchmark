@@ -6,6 +6,8 @@ While the original benchmark focused primarily on next-review recall probability
 
 ## Results
 
+> **Interactive Dashboard:** [Open Interactive Results Explorer](https://raw.githack.com/Logiquo/srs-benchmark/main/resources/index.html) (compare modes, lifecycle stages, and all schedulers interactively)
+
 ### Day-level (Without Same-Day Reviews)
 
 <!-- RESULTS_TABLE_DAY_START -->
