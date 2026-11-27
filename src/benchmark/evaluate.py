@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 from benchmark.config import BenchmarkConfig, Mode
 from benchmark.data import load_user_data
@@ -77,14 +80,90 @@ def extract_eval_arrays(
     return idx, (rat[mask] > 1).astype(np.int8), dt_all[mask], dl_all[mask]
 
 
-def _load_aligned(pred_file: Any, review_idx: np.ndarray, target_drs: tuple[int, ...]) -> tuple[np.ndarray, dict[int, np.ndarray]] | None:
+def _load_aligned(
+    pred_file: Path,
+    review_idx: np.ndarray,
+    target_drs: tuple[int, ...],
+) -> tuple[np.ndarray, dict[int, np.ndarray]] | None:
     if not pred_file.exists():
         return None
-    df = pd.read_parquet(pred_file).set_index("review_idx")
-    if not np.isin(review_idx, df.index.to_numpy()).all():
+    cols = ["review_idx", "p_recall", *(f"I_{dr}" for dr in target_drs)]
+    table = pq.read_table(pred_file, columns=cols)
+    ridx = table.column("review_idx").to_numpy(zero_copy_only=False)
+    if len(ridx) == 0:
         return None
-    sub = df.loc[review_idx]
-    return sub["p_recall"].to_numpy(dtype=np.float64), {dr: sub[f"I_{dr}"].to_numpy(dtype=np.float64) for dr in target_drs}
+
+    # Fast path: strictly increasing review_idx (always true for benchmark runner outputs).
+    if len(ridx) == 1 or bool(np.all(ridx[1:] > ridx[:-1])):
+        pos = np.searchsorted(ridx, review_idx)
+        if np.any(pos >= len(ridx)) or not bool(np.all(ridx[pos] == review_idx)):
+            return None
+    else:
+        order = np.argsort(ridx)
+        ridx_sorted = ridx[order]
+        pos_s = np.searchsorted(ridx_sorted, review_idx)
+        if np.any(pos_s >= len(ridx_sorted)) or not bool(np.all(ridx_sorted[pos_s] == review_idx)):
+            return None
+        pos = order[pos_s]
+
+    p_recall = table.column("p_recall").to_numpy(zero_copy_only=False)[pos].astype(np.float64, copy=False)
+    intervals = {
+        dr: table.column(f"I_{dr}").to_numpy(zero_copy_only=False)[pos].astype(np.float64, copy=False)
+        for dr in target_drs
+    }
+    return p_recall, intervals
+
+
+def _eval_one_user(
+    task: tuple[
+        int,
+        Path,
+        Path,
+        Path,
+        Mode,
+        int,
+        int,
+        tuple[int, ...],
+        dict[str, tuple[int, int | None]],
+        list[str],
+        list[BaseMetric[Any]],
+    ],
+) -> tuple[int, str, list[str], int, dict[str, dict[str, dict[str, Any]]]]:
+    uid, data_dir, processed_dir, pred_root, mode, horizon, max_interval_days, target_drs, stages, algos, metric_list = task
+    user = load_user_data(data_dir, uid, processed_dir=processed_dir)
+    idx, y, dt, dl = extract_eval_arrays(
+        user.revlogs,
+        mode=mode,
+        follow_up_days=horizon,
+        max_interval_days=max_interval_days,
+    )
+    if len(idx) == 0:
+        return uid, "empty", [], 0, {}
+
+    preds = {a: _load_aligned(pred_root / a / f"user_{uid}.parquet", idx, target_drs) for a in algos}
+    missing = [a for a, v in preds.items() if v is None]
+    if missing:
+        return uid, "missing", missing, 0, {}
+
+    scores: dict[str, dict[str, dict[str, Any]]] = {}
+    for stage, (lo, hi) in stages.items():
+        smask = (idx >= lo) & (idx < hi if hi is not None else True)
+        if int(smask.sum()) < 10:
+            continue
+        y_s = y[smask]
+        dt_s = dt[smask]
+        dl_s = dl[smask]
+        stage_scores: dict[str, dict[str, Any]] = {}
+        for algo in algos:
+            p_all, i_all = preds[algo]  # type: ignore[misc]
+            p_s = p_all[smask]
+            i_slice = {dr: i_all[dr][smask] for dr in target_drs}
+            stage_scores[algo] = {
+                m.name: m.score_user(y=y_s, delta_t=dt_s, delta_lapse=dl_s, p_recall=p_s, intervals=i_slice)
+                for m in metric_list
+            }
+        scores[stage] = stage_scores
+    return uid, "ok", [], len(idx), scores
 
 
 def evaluate_predictions(
@@ -95,6 +174,7 @@ def evaluate_predictions(
     algos: list[str] | None = None,
     follow_up_days: int | None = None,
     metrics: Sequence[BaseMetric[Any]] | None = None,
+    workers: int | None = None,
 ) -> dict[str, Any]:
     """Metric-agnostic evaluator: aligns arrays, delegates per-user scoring & aggregation to metrics."""
     horizon = cfg.follow_up_days if follow_up_days is None else follow_up_days
@@ -106,11 +186,14 @@ def evaluate_predictions(
     if not algos:
         raise ValueError(f"No algorithms found to evaluate under {pred_root}")
 
-    metric_list = metrics or default_metrics(
-        cfg.target_drs,
-        n_resamples=cfg.bootstrap_samples,
-        confidence_level=cfg.confidence_level,
-        seed=cfg.seed,
+    metric_list = list(
+        metrics
+        or default_metrics(
+            cfg.target_drs,
+            n_resamples=cfg.bootstrap_samples,
+            confidence_level=cfg.confidence_level,
+            seed=cfg.seed,
+        )
     )
     collected: dict[str, dict[str, dict[str, list[Any]]]] = {
         stage: {algo: {m.name: [] for m in metric_list} for algo in algos}
@@ -118,37 +201,51 @@ def evaluate_predictions(
     }
 
     user_ids = cfg.load_user_ids(split)
+    n_workers = cfg.workers if workers is None else workers
+    tasks = [
+        (
+            uid,
+            cfg.data_dir,
+            cfg.processed_dir,
+            pred_root,
+            mode,
+            horizon,
+            cfg.max_interval_days,
+            cfg.target_drs,
+            cfg.stages,
+            algos,
+            metric_list,
+        )
+        for uid in user_ids
+    ]
+
+    if n_workers > 1 and len(tasks) > 1:
+        # Warm up Numba-jitted AUC helper in parent before forking workers.
+        for m in metric_list:
+            if m.name == "auc":
+                m.score_user(y=np.array([0, 1], dtype=np.int8), p_recall=np.array([0.2, 0.8], dtype=np.float64))
+        with ProcessPoolExecutor(max_workers=n_workers) as pool:
+            results = list(pool.map(_eval_one_user, tasks, chunksize=max(1, len(tasks) // (n_workers * 4))))
+    else:
+        results = [_eval_one_user(t) for t in tasks]
+
     users_eval, total_rev = 0, 0
     users_skipped_empty = 0
     missing_by_algo: dict[str, list[int]] = {a: [] for a in algos}
-    for uid in user_ids:
-        user = load_user_data(cfg.data_dir, uid, processed_dir=cfg.processed_dir)
-        idx, y, dt, dl = extract_eval_arrays(user.revlogs, mode=mode, follow_up_days=horizon, max_interval_days=cfg.max_interval_days)
-        if len(idx) == 0:
+    for uid, status, missing, n_rev, scores in results:
+        if status == "empty":
             users_skipped_empty += 1
             continue
-
-        preds = {a: _load_aligned(pred_root / a / f"user_{uid}.parquet", idx, cfg.target_drs) for a in algos}
-        missing = [a for a, v in preds.items() if v is None]
-        if missing:
+        if status == "missing":
             for a in missing:
                 missing_by_algo[a].append(uid)
             continue
-
         users_eval += 1
-        total_rev += len(idx)
-
-        for stage, (lo, hi) in cfg.stages.items():
-            smask = (idx >= lo) & (idx < hi if hi is not None else True)
-            if smask.sum() < 10:
-                continue
-            for algo in algos:
-                p_all, i_all = preds[algo]  # type: ignore[misc]
-                i_slice = {dr: i_all[dr][smask] for dr in cfg.target_drs}
-                for m in metric_list:
-                    collected[stage][algo][m.name].append(
-                        m.score_user(y=y[smask], delta_t=dt[smask], delta_lapse=dl[smask], p_recall=p_all[smask], intervals=i_slice)
-                    )
+        total_rev += n_rev
+        for stage, stage_scores in scores.items():
+            for algo, algo_scores in stage_scores.items():
+                for m_name, val in algo_scores.items():
+                    collected[stage][algo][m_name].append(val)
 
     skipped_missing = {a: len(uids) for a, uids in missing_by_algo.items() if uids}
     if skipped_missing:

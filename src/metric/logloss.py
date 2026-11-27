@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from sklearn.metrics import log_loss
 
 from metric.base import BaseMetric
 from metric.stats import bootstrap_mean_ci
+
+_EPS = float(np.finfo(np.float64).eps)
 
 
 def compute_logloss(y: np.ndarray, p_recall: np.ndarray) -> float:
@@ -14,7 +15,9 @@ def compute_logloss(y: np.ndarray, p_recall: np.ndarray) -> float:
     p_raw = np.asarray(p_recall, dtype=np.float64)
     if len(p_raw) == 0 or not np.isfinite(p_raw).all():
         return float("nan")
-    return float(log_loss(np.asarray(y, dtype=np.int32), p_raw, labels=[0, 1]))
+    p = np.clip(p_raw, _EPS, 1.0 - _EPS)
+    y_f = np.asarray(y, dtype=np.float64)
+    return float(-np.mean(y_f * np.log(p) + (1.0 - y_f) * np.log(1.0 - p)))
 
 
 class LogLossMetric(BaseMetric[float]):
