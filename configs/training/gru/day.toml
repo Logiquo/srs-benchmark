@@ -1,0 +1,27 @@
+algo = "gru_day"
+run_name = "gru_day"
+
+[paths]
+train_split = "configs/splits/pretrain_100_30_train.txt"
+val_split = "configs/splits/pretrain_100_30_val.txt"
+processed_dir = "data/processed"
+litdata_dir = "data/litdata"
+out_dir = "artifacts/trained"
+
+[trainer]
+accelerator = "auto"
+devices = 1
+precision = "32-true"
+num_workers = 4
+seed = 42
+
+[hyperparams]
+inner_lr = 0.003
+inner_steps = 8
+inner_batch_size = 8192
+outer_lr = 0.005
+init_reg = 1e-4
+grad_clip = 1.0
+max_epochs = 100
+users_per_batch = 1
+sub_batch_size = 4096

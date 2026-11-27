@@ -1,0 +1,24 @@
+algo = "nn_17_day"
+run_name = "nn_17_day"
+
+[paths]
+train_split = "configs/splits/pretrain_500_50_train.txt"
+val_split = "configs/splits/pretrain_500_50_val.txt"
+processed_dir = "data/processed"
+litdata_dir = "data/litdata"
+out_dir = "artifacts/trained"
+
+[trainer]
+accelerator = "auto"
+devices = 1
+precision = "32-true"
+num_workers = 4
+seed = 42
+
+[hyperparams]
+lr = 0.04
+weight_decay = 1e-4
+max_epochs = 32
+users_per_batch = 8
+sub_batch_size = 4096
+grad_clip = 1.0

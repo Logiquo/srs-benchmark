@@ -42,6 +42,14 @@ _BUILTIN_MODULES = {
     "moving_avg": "algorithm.baseline",
     "echo": "algorithm.baseline",
     "logistic_regression": "algorithm.logistic_regression",
+    "transformer_day(jarrett)": "algorithm.transformer.scheduler",
+    "transformer_sec(jarrett)": "algorithm.transformer.scheduler",
+    "nn_17_day(jarrett)": "algorithm.nn_17.scheduler",
+    "nn_17_sec(jarrett)": "algorithm.nn_17.scheduler",
+    "gru_day(expertium)": "algorithm.gru.scheduler",
+    "gru_sec(expertium)": "algorithm.gru.scheduler",
+    "lstm_day(jarrett)": "algorithm.lstm.scheduler",
+    "lstm_sec(jarrett)": "algorithm.lstm.scheduler",
 }
 
 
@@ -61,7 +69,7 @@ def create_scheduler(name: str, **kwargs) -> BaseScheduler:
     if name not in _REGISTRY and name in _BUILTIN_MODULES:
         import_module(_BUILTIN_MODULES[name])
     if name not in _REGISTRY:
-        available = ", ".join(sorted(_REGISTRY)) or "(none registered yet)"
+        available = ", ".join(list_schedulers()) or "(none registered yet)"
         raise KeyError(f"Unknown scheduler {name!r}. Available: {available}")
     return _REGISTRY[name](**kwargs)
 

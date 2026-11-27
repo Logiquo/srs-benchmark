@@ -24,6 +24,10 @@ dev = [
     "pytest>=8.0",
     "ruff>=0.8",
 ]
+train = [
+    "lightning>=2.5",
+    "litdata>=0.2",
+]
 cpu = ["torch>=2.9.1"]
 cu126 = ["torch>=2.9.1"]
 rocm = [
@@ -33,9 +37,10 @@ rocm = [
 
 [project.scripts]
 srs-bench = "benchmark.cli:main"
+srs-train = "training.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/algorithm", "src/metric", "src/benchmark"]
+packages = ["src/algorithm", "src/metric", "src/benchmark", "src/training"]
 
 [tool.uv]
 conflicts = [
@@ -50,6 +55,9 @@ conflicts = [
 torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cu126" },
+    { index = "pytorch-rocm64", extra = "rocm", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
     { index = "pytorch-rocm64", extra = "rocm", marker = "sys_platform == 'linux'" },
 ]
 pytorch-triton-rocm = [
