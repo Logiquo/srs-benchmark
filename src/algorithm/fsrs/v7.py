@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 import torch
+from numba import njit
 from torch import Tensor
 
 from algorithm.base import PredictionOutput
@@ -30,6 +31,121 @@ _CLIP_HI = (
 )
 _MIN_INTERVAL = 1 / 86400
 _LONG_SCALE = 16.0
+_LOG_MIN_INTERVAL = math.log(_MIN_INTERVAL)
+
+
+@torch.compile(dynamic=True)
+def _step_compiled(
+    w: Tensor, review: Tensor, state: Tensor, s_min: float, s_max: float
+) -> Tensor:
+    elapsed, rating = review.unbind(dim=1)
+    is_first = (state == 0).all(dim=1)
+    init_s = w[rating.long().clamp(1, 4) - 1]
+    init_d = (w[4] - torch.exp(w[5] * (rating - 1)) + 1).clamp(1.0, 10.0)
+
+    s, s_short, d = state.unbind(dim=1)
+    s = s.clamp(s_min, s_max)
+    s_short = s_short.clamp(s_min, s_max)
+    d = d.clamp(1.0, 10.0)
+
+    t = elapsed.clamp(min=0.0)
+    decay1 = -(w[23] * s_short.pow(w[33] - 0.3)).clamp(0.01, 0.95)
+    factor1 = (w[25].log() * decay1.pow(-1.0)).clamp(max=60.0).exp() - 1.0
+    r1 = (t / s_short * factor1 + 1.0).pow(decay1)
+
+    decay2 = -w[24].clamp(0.01, 0.95)
+    factor2 = w[26].pow(decay2.pow(-1.0)) - 1.0
+    d_timescale = ((d - 5.0) * (w[32] - 0.3)).exp()
+    r2 = _long_component_recall(t / s, decay2, factor2 / _LONG_SCALE, d_timescale)
+
+    weight1 = w[27] * s_short.pow(-w[29])
+    weight2 = w[28] * s.pow(w[30]) * ((d - 5.0) * (w[31] - 0.5)).exp()
+    retention = (weight1 * r1 + weight2 * r2) / (weight1 + weight2) * (1.0 - 2e-5) + 1e-5
+
+    ones = torch.ones_like(s)
+    hard_l = torch.where(rating == 2, w[13], ones)
+    easy_l = torch.where(rating == 4, w[14], ones)
+    pls_l = torch.minimum(
+        s, w[10] * ((s + 1.0).pow(w[11]) - 1.0) * ((1.0 - retention) * w[12]).exp()
+    )
+    sinc_l = (
+        (w[7] - 1.5).exp()
+        * (11.0 - d)
+        * s.pow(-w[8])
+        * (((1.0 - retention) * w[9]).exp() - 1.0)
+        * hard_l * easy_l + 1.0
+    )
+    new_s = torch.where(rating > 1, torch.maximum(pls_l, s * sinc_l), pls_l)
+
+    hard_s = torch.where(rating == 2, w[21], ones)
+    easy_s = torch.where(rating == 4, w[22], ones)
+    pls_s = torch.minimum(
+        s_short, w[18] * ((s_short + 1.0).pow(w[19]) - 1.0) * ((1.0 - r1) * w[20]).exp()
+    )
+    sinc_s = (
+        (w[15] - 1.5).exp()
+        * (11.0 - d)
+        * s_short.pow(-w[16])
+        * (((1.0 - r1) * w[17]).exp() - 1.0)
+        * hard_s * easy_s + 1.0
+    )
+    new_s_short = torch.where(rating > 1, torch.maximum(pls_s, s_short * sinc_s), pls_s)
+    new_s_short = torch.where(rating == 1, torch.minimum(new_s_short, 0.8 * new_s), new_s_short)
+
+    delta_d = -w[6] * (rating - 3)
+    delta_d = torch.where(rating == 1, delta_d * (retention + 0.1), delta_d)
+    new_d = d + delta_d * (10 - d) / 9
+    init_d4 = w[4] - torch.exp(w[5] * 3.0) + 1
+    new_d = (0.01 * init_d4 + 0.99 * new_d).clamp(1.0, 10.0)
+
+    s = torch.where(is_first, init_s, new_s).clamp(s_min, s_max)
+    s_short = torch.where(is_first, 0.8 * init_s, new_s_short).clamp(s_min, s_max)
+    d = torch.where(is_first, init_d, new_d).clamp(1.0, 10.0)
+    return torch.stack((s, s_short, d), dim=1)
+
+
+@njit(cache=True)
+def _interval_nb(w: np.ndarray, state: np.ndarray, target: float, s_max: float) -> np.ndarray:
+    n = state.shape[0]
+    out = np.empty(n, dtype=np.float32)
+    w23, w24, w25, w26 = float(w[23]), float(w[24]), float(w[25]), float(w[26])
+    w27, w28, w29, w30 = float(w[27]), float(w[28]), float(w[29]), float(w[30])
+    w31, w32, w33 = float(w[31]), float(w[32]), float(w[33])
+    log_w25 = math.log(w25)
+    log_max = math.log(s_max)
+    decay2 = -min(max(w24, 0.01), 0.95)
+    factor2 = w26 ** (1.0 / decay2) - 1.0
+    target_adj = (target - 1e-5) / (1.0 - 2e-5)
+    for i in range(n):
+        s = float(state[i, 0])
+        ss = float(state[i, 1])
+        d = float(state[i, 2])
+        decay1 = -min(max(w23 * (ss ** (w33 - 0.3)), 0.01), 0.95)
+        factor1 = math.exp(min(log_w25 / decay1, 60.0)) - 1.0
+        d_timescale = math.exp((d - 5.0) * (w32 - 0.3))
+        weight1 = w27 * (ss ** (-w29))
+        weight2 = w28 * (s ** w30) * math.exp((d - 5.0) * (w31 - 0.5))
+        weight_sum = weight1 + weight2
+        a1 = factor1 / ss
+        a2 = factor2 * d_timescale / s
+        lo = _LOG_MIN_INTERVAL
+        hi = log_max
+        for _ in range(24):
+            mid = 0.5 * (lo + hi)
+            t = math.exp(mid)
+            r1 = (t * a1 + 1.0) ** decay1
+            r2 = (t * a2 + 1.0) ** decay2
+            if (weight1 * r1 + weight2 * r2) / weight_sum > target_adj:
+                lo = mid
+            else:
+                hi = mid
+        if hi == log_max:
+            out[i] = s_max
+        elif lo == _LOG_MIN_INTERVAL:
+            out[i] = _MIN_INTERVAL
+        else:
+            out[i] = math.exp(0.5 * (lo + hi))
+    return out
 
 
 def _long_component_recall(
@@ -147,51 +263,17 @@ class FSRS7(FSRSBase):
         return torch.where(rating > 1, torch.maximum(pls, last_s * sinc), pls)
 
     def step(self, review: Tensor, state: Tensor) -> Tensor:
-        elapsed, rating = review.unbind(dim=1)
-        is_first = (state == 0).all(dim=1)
-        init_s = self.w[rating.long().clamp(1, 4) - 1]
-        init_d = self.init_d(rating).clamp(1.0, 10.0)
-
-        s, s_short, d = state.unbind(dim=1)
-        s = s.clamp(self.s_min, self.s_max)
-        s_short = s_short.clamp(self.s_min, self.s_max)
-        d = d.clamp(1.0, 10.0)
-        retention = self.forgetting_curve(elapsed, s, s_short, d)
-        new_s = self.next_stability(s, d, retention, rating, 7)
-        r1 = self.short_component_recall(elapsed, s_short)
-        new_s_short = self.next_stability(s_short, d, r1, rating, 15)
-        new_s_short = torch.where(rating == 1, torch.minimum(new_s_short, 0.8 * new_s), new_s_short)
-        new_d = self.next_difficulty(d, rating, retention)
-
-        s = torch.where(is_first, init_s, new_s).clamp(self.s_min, self.s_max)
-        s_short = torch.where(is_first, 0.8 * init_s, new_s_short).clamp(self.s_min, self.s_max)
-        d = torch.where(is_first, init_d, new_d).clamp(1.0, 10.0)
-        return torch.stack((s, s_short, d), dim=1)
+        return _step_compiled(self.w, review, state, self.s_min, self.s_max)
 
     def recall(self, elapsed: Tensor, state: Tensor) -> Tensor:
         return self.forgetting_curve(elapsed, *state.unbind(dim=1))
 
     @torch.no_grad()
     def interval(self, state: Tensor, target: float) -> Tensor:
-        s, s_short, d = state.unbind(dim=1)
-        decay1, factor1 = self._short_curve_terms(s_short)
-        decay2, scaled_factor2, d_timescale = self._long_curve_terms(d)
-        weight1, weight2 = self._curve_weights(s, s_short, d)
-        weight_sum = weight1 + weight2
-        target = (target - 1e-5) / (1.0 - 2e-5)
-        log_min, log_max = math.log(_MIN_INTERVAL), math.log(self.s_max)
-        lo = torch.full_like(s, log_min)
-        hi = torch.full_like(s, log_max)
-        for _ in range(24):
-            mid = (lo + hi) * 0.5
-            t = mid.exp()
-            r1 = (t / s_short * factor1 + 1.0).pow(decay1)
-            r2 = _long_component_recall(t / s, decay2, scaled_factor2, d_timescale)
-            too_short = (weight1 * r1 + weight2 * r2) / weight_sum > target
-            lo = torch.where(too_short, mid, lo)
-            hi = torch.where(too_short, hi, mid)
-        t = ((lo + hi) * 0.5).exp()
-        return torch.where(hi == log_max, self.s_max, torch.where(lo == log_min, _MIN_INTERVAL, t))
+        ivl = _interval_nb(
+            self.w.detach().cpu().numpy(), state.detach().cpu().numpy(), target, self.s_max
+        )
+        return torch.from_numpy(ivl).to(state.device)
 
     def penalty(self, batch_size: int) -> Tensor:
         p1, p2 = fsrs7_interval_growth_penalty(self) if self.sched_penalties else (0.0, 0.0)
