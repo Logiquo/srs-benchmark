@@ -176,6 +176,7 @@ class FSRS7(FSRSBase):
 
     def __init__(self, mode: Mode, *, sched_penalties: bool = False) -> None:
         super().__init__(mode)
+        self.s_min = 0.0001
         self.sched_penalties = sched_penalties
         self.register_buffer("_prior", self.w.detach().clone(), persistent=False)
         self.register_buffer("_l2_sigma", self.w.new_tensor((
@@ -286,14 +287,15 @@ class FSRSv7(FSRSScheduler):
     name = "fsrs_v7"
     model_type = FSRS7
     sched_penalties = False
+    input_mode: Mode = "sec"
 
     def _build_model(self, mode: Mode) -> FSRS7:
         return FSRS7(mode, sched_penalties=self.sched_penalties).to(self.device)
 
     def predict_user(self, user: UserData, target_drs: list[int], mode: Mode) -> PredictionOutput:
-        # Official FSRS-7 always runs on fractional second-level intervals (--short --secs),
-        # even when evaluated on day-level reviews.
-        return super().predict_user(user, target_drs, "sec")
+        # Official FSRS-7 runs on fractional second-level intervals (--short --secs),
+        # while the (day) variants match JSchoreels/anki's include_same_day=false day-input mode.
+        return super().predict_user(user, target_drs, self.input_mode)
 
 
 @register_scheduler("fsrs_v7_default")
@@ -322,3 +324,27 @@ class FSRSv7SchedPenalties(FSRSv7):
 class FSRSv7RecencySchedPenalties(FSRSv7Recency):
     name = "fsrs_v7_recency_sched_penalties"
     sched_penalties = True
+
+
+def _register_day_variant(base: type[FSRSv7]) -> None:
+    day_name = f"{base.name}(day)"
+    cls = type(
+        f"{base.__name__}Day",
+        (base,),
+        {
+            "name": day_name,
+            "supported_modes": ("day",),
+            "input_mode": "day",
+        },
+    )
+    register_scheduler(day_name)(cls)
+
+
+for _base in (
+    FSRSv7,
+    FSRSv7Default,
+    FSRSv7Recency,
+    FSRSv7SchedPenalties,
+    FSRSv7RecencySchedPenalties,
+):
+    _register_day_variant(_base)

@@ -411,7 +411,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         },
         hovermode: "closest",
         legend: { orientation: "v", x: 1.02, y: 1, font: { color: fg } },
-        margin: { l: 64, r: 230, t: 48, b: 52 },
+        margin: { l: 64, r: 260, t: 48, b: 52 },
       }, { responsive: true, scrollZoom: true, displaylogo: false });
     }
 
