@@ -4,7 +4,7 @@
 
 Introduced the **Elementary Quantile Score** (Ehm, Gneiting, Jordan, & Krüger, 2016, *"Of Quantiles and Expectiles: Consistent Scoring Functions, Choquet Representations and Forecast Rankings"*, *JRSS-B*, 78(3), 505–562) as the scheduling evaluation metric for spaced repetition schedulers.
 
-Let $\rho = \mathrm{DR} \in (0, 1)$ denote the target Desired Retention, $\Delta_i > 0$ the actual elapsed time before review $i$, $y_i \in \{0, 1\}$ the observed recall outcome ($1$ = recall, $0$ = lapse), and $I_i(\rho)$ the scheduler's predicted interval for target retention $\rho$. The per-review raw score and normalized skill score $S@\rho$ are:
+Let $`\rho = \mathrm{DR} \in (0, 1)`$ denote the target Desired Retention, $`\Delta_i > 0`$ the actual elapsed time before review $`i`$, $`y_i \in \{0, 1\}`$ the observed recall outcome ($`1`$ = recall, $`0`$ = lapse), and $`I_i(\rho)`$ the scheduler's predicted interval for target retention $`\rho`$. The per-review raw score and normalized skill score $`S@\rho`$ are:
 
 $$
 s_i(I_i, \rho) = \mathbf{1}[\Delta_i \le I_i(\rho)] \cdot \big(y_i - \rho\big) =
@@ -19,7 +19,7 @@ $$
 S@\rho = \frac{\sum_{i=1}^{N} s_i(I_i, \rho)}{\sum_{i=1}^{N} (1 - \rho)\, y_i}.
 $$
 
-**Why this metric:** Unlike LogLoss or AUC—which only evaluate predicted recall probability at the logged review time—$S@\rho$ directly scores the **scheduled interval** $I_i(\rho)$ using only observed binary review logs, without requiring any parametric assumption about the true forgetting curve. It is a strictly proper scoring rule for the $\rho$-quantile review interval, achieves $S@\rho = 1$ for all $\rho \in (0, 1)$ if and only if $\mathrm{LogLoss} = 0$, and integrates over $\rho \in (0, 1)$ to recover MSE (Brier Score) and LogLoss.
+**Why this metric:** Unlike LogLoss or AUC—which only evaluate predicted recall probability at the logged review time—$`S@\rho`$ directly scores the **scheduled interval** $`I_i(\rho)`$ using only observed binary review logs, without requiring any parametric assumption about the true forgetting curve. It is a strictly proper scoring rule for the $`\rho`$-quantile review interval, achieves $`S@\rho = 1`$ for all $`\rho \in (0, 1)`$ if and only if $`\mathrm{LogLoss} = 0`$, and integrates over $`\rho \in (0, 1)`$ to recover MSE (Brier Score) and LogLoss.
 
 See [000_Elementary Quantile Score.md](docs/000_Elementary%20Quantile%20Score.md) for the mathematical proofs.
 
@@ -29,13 +29,13 @@ See [000_Elementary Quantile Score.md](docs/000_Elementary%20Quantile%20Score.md
 
 Extended the Elementary Quantile Score with the **Future-Lapse Monotonicity (FLM)** upper bound.
 
-**What Future-Lapse Monotonicity is:** Under the assumption that additional successful reviews cannot shorten a memory's latent lifespan, if a card later lapses at cumulative elapsed time $\Delta_{\mathrm{lapse}, i}$ from the prior review (with $\Delta_{\mathrm{lapse}, i} = +\infty$ if no subsequent lapse occurs), then its latent forgetting time at review $i$ satisfies $T_i^{\star} \le \Delta_{\mathrm{lapse}, i}$. Whenever a scheduler proposes an interval $I_i(\rho) \ge \Delta_{\mathrm{lapse}, i}$, that interval is proven too long and receives the lapse penalty $-\rho$ instead of the recall reward $1 - \rho$:
+**What Future-Lapse Monotonicity is:** Under the assumption that additional successful reviews cannot shorten a memory's latent lifespan, if a card later lapses at cumulative elapsed time $`\Delta_{\mathrm{lapse}, i}`$ from the prior review (with $`\Delta_{\mathrm{lapse}, i} = +\infty`$ if no subsequent lapse occurs), then its latent forgetting time at review $`i`$ satisfies $`T_i^{\star} \le \Delta_{\mathrm{lapse}, i}`$. Whenever a scheduler proposes an interval $`I_i(\rho) \ge \Delta_{\mathrm{lapse}, i}`$, that interval is proven too long and receives the lapse penalty $`-\rho`$ instead of the recall reward $`1 - \rho`$:
 
 $$
 s_i^{\mathrm{FLM}}(I_i, \rho) = \mathbf{1}[\Delta_i \le I_i(\rho)] \cdot \Big[ -\rho\,\mathbf{1}\big[I_i(\rho) \ge \Delta_{\mathrm{lapse}, i}\big] + (1 - \rho)\,\mathbf{1}\big[y_i = 1 \;\land\; I_i(\rho) < \Delta_{\mathrm{lapse}, i}\big] \Big].
 $$
 
-**Why we added FLM:** Under the original Elementary Quantile Score, a trivial non-scheduling baseline (`moving_avg`) that ignores elapsed time and simply outputs binary intervals $I_i(\rho) \in \{0, +\infty\}$ by thresholding its predicted recall probability $R$ against $\rho$ ($I_i = +\infty$ if $R \ge \rho$, else $0$) outperforms most real spaced repetition schedulers—including FSRS-5, FSRS-6, and FSRS-7 on day-level $S@0.90$. Adding FLM penalizes such $+\infty$ interval explosions using subsequent lapses in the card's history.
+**Why we added FLM:** Under the original Elementary Quantile Score, a trivial non-scheduling baseline (`moving_avg`) that ignores elapsed time and simply outputs binary intervals $`I_i(\rho) \in \{0, +\infty\}`$ by thresholding its predicted recall probability $`R`$ against $`\rho`$ ($`I_i = +\infty`$ if $`R \ge \rho`$, else $`0`$) outperforms most real spaced repetition schedulers—including FSRS-5, FSRS-6, and FSRS-7 on day-level $`S@0.90`$. Adding FLM penalizes such $`+\infty`$ interval explosions using subsequent lapses in the card's history.
 
 See [001_Future-Lapse Monotonicity Elementary Quantile Score.md](docs/001_Future-Lapse%20Monotonicity%20Elementary%20Quantile%20Score.md) for the empirical comparison with/without FLM and an analysis of how FLM breaks unbiasedness and biases evaluation toward conservative schedulers.
 
