@@ -15,7 +15,7 @@ While the original benchmark focused primarily on next-review recall probability
 
 | Algorithm | Scheduling@90% ↑ | Scheduling@80% ↑ | LogLoss ↓ | AUC ↑ | Users |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `moving_avg` | — | — | **0.3394 ± 0.0096** | 0.7082 ± 0.0055 | 1000 |
+| `moving_avg` | -0.5891 ± 0.0587 | -0.2066 ± 0.0468 | **0.3394 ± 0.0096** | 0.7082 ± 0.0055 | 1000 |
 | `fsrs_v7_recency` | +0.0726 ± 0.0261 | +0.2193 ± 0.0232 | 0.3437 ± 0.0094 | **0.7236 ± 0.0052** | 1000 |
 | `fsrs_v7` | +0.0656 ± 0.0265 | +0.2181 ± 0.0239 | 0.3453 ± 0.0094 | 0.7193 ± 0.0053 | 1000 |
 | `fsrs_v7_sched_penalties` | +0.1287 ± 0.0234 | +0.2734 ± 0.0218 | 0.3456 ± 0.0094 | 0.7205 ± 0.0052 | 1000 |
@@ -29,14 +29,14 @@ While the original benchmark focused primarily on next-review recall probability
 | `fsrs_v6_recency` | +0.1638 ± 0.0226 | +0.3185 ± 0.0201 | 0.3562 ± 0.0101 | 0.7037 ± 0.0055 | 1000 |
 | `fsrs_v6` | +0.1566 ± 0.0226 | +0.3152 ± 0.0200 | 0.3573 ± 0.0101 | 0.7012 ± 0.0055 | 1000 |
 | `fsrs_v7_default` | +0.1011 ± 0.0256 | +0.2290 ± 0.0250 | 0.3618 ± 0.0098 | 0.7118 ± 0.0054 | 1000 |
-| `fsrs_v6_default` | **+0.1829 ± 0.0211** | +0.3444 ± 0.0205 | 0.3674 ± 0.0094 | 0.7021 ± 0.0053 | 1000 |
+| `fsrs_v6_default` | +0.1829 ± 0.0211 | +0.3444 ± 0.0205 | 0.3674 ± 0.0094 | 0.7021 ± 0.0053 | 1000 |
 | `fsrs_v5` | +0.1435 ± 0.0248 | +0.3617 ± 0.0184 | 0.3728 ± 0.0109 | 0.6989 ± 0.0056 | 1000 |
 | `fsrs_v4_5` | +0.1511 ± 0.0242 | +0.3584 ± 0.0196 | 0.3741 ± 0.0106 | 0.6911 ± 0.0056 | 1000 |
 | `dash` | -0.2102 ± 0.0421 | -0.0801 ± 0.0394 | 0.3757 ± 0.0101 | 0.6365 ± 0.0057 | 1000 |
 | `dash_mcm` | -0.0730 ± 0.0321 | +0.0085 ± 0.0336 | 0.3764 ± 0.0104 | 0.6386 ± 0.0057 | 1000 |
 | `dash_act_r` | -0.2578 ± 0.0463 | -0.0865 ± 0.0402 | 0.3798 ± 0.0107 | 0.6332 ± 0.0060 | 1000 |
-| `fsrs_v4` | +0.1439 ± 0.0244 | **+0.3639 ± 0.0197** | 0.3890 ± 0.0120 | 0.6865 ± 0.0055 | 1000 |
-| `avg` | — | — | 0.3919 ± 0.0112 | 0.5736 ± 0.0050 | 1000 |
+| `fsrs_v4` | +0.1439 ± 0.0244 | +0.3639 ± 0.0197 | 0.3890 ± 0.0120 | 0.6865 ± 0.0055 | 1000 |
+| `avg` | -0.4611 ± 0.0617 | -0.2793 ± 0.0494 | 0.3919 ± 0.0112 | 0.5736 ± 0.0050 | 1000 |
 | `fsrs_v7_default(day)` | +0.1326 ± 0.0221 | +0.2473 ± 0.0231 | 0.3952 ± 0.0101 | 0.7026 ± 0.0049 | 1000 |
 | `act_r` | -0.6054 ± 0.0587 | -0.3107 ± 0.0469 | 0.4562 ± 0.0181 | 0.5319 ± 0.0057 | 1000 |
 | `ebisu_v2` | -0.4093 ± 0.0570 | +0.0892 ± 0.0363 | 0.4969 ± 0.0171 | 0.6038 ± 0.0060 | 1000 |
@@ -47,6 +47,7 @@ While the original benchmark focused primarily on next-review recall probability
 | `sm2_anki` | +0.0284 ± 0.0237 | +0.2831 ± 0.0243 | 0.6672 ± 0.0562 | 0.6253 ± 0.0055 | 1000 |
 | `sm2_trainable` | -0.1015 ± 0.0280 | +0.1958 ± 0.0240 | 0.7602 ± 0.0633 | 0.5960 ± 0.0061 | 1000 |
 | `sm2` | -0.1501 ± 0.0379 | +0.2127 ± 0.0186 | — | — | 1000 |
+| `echo` | **+0.2309 ± 0.0166** | **+0.3957 ± 0.0152** | — | — | 1000 |
 <!-- RESULTS_TABLE_DAY_END -->
 
 ![Day-level Scheduling Efficiency](resources/scheduling_efficiency_day.png)
@@ -61,18 +62,18 @@ While the original benchmark focused primarily on next-review recall probability
 | `fsrs_v7_recency` | +0.1048 ± 0.0239 | +0.2251 ± 0.0222 | **0.3218 ± 0.0089** | **0.7510 ± 0.0041** | 1000 |
 | `logistic_regression` | -0.0467 ± 0.0368 | +0.1635 ± 0.0251 | 0.3232 ± 0.0091 | 0.7461 ± 0.0044 | 1000 |
 | `fsrs_v7` | +0.1005 ± 0.0250 | +0.2247 ± 0.0223 | 0.3234 ± 0.0090 | 0.7473 ± 0.0041 | 1000 |
-| `fsrs_v7_rece..ed_penalties` | **+0.1556 ± 0.0199** | +0.2866 ± 0.0197 | 0.3237 ± 0.0089 | 0.7495 ± 0.0040 | 1000 |
+| `fsrs_v7_rece..ed_penalties` | +0.1556 ± 0.0199 | +0.2866 ± 0.0197 | 0.3237 ± 0.0089 | 0.7495 ± 0.0040 | 1000 |
 | `fsrs_v7_sched_penalties` | +0.1447 ± 0.0218 | +0.2706 ± 0.0207 | 0.3237 ± 0.0090 | 0.7480 ± 0.0041 | 1000 |
 | `sbd` | +0.0702 ± 0.0249 | +0.2164 ± 0.0214 | 0.3244 ± 0.0091 | 0.7452 ± 0.0041 | 1000 |
-| `moving_avg` | — | — | 0.3305 ± 0.0096 | 0.7131 ± 0.0052 | 1000 |
+| `moving_avg` | -0.8233 ± 0.0608 | -0.3834 ± 0.0489 | 0.3305 ± 0.0096 | 0.7131 ± 0.0052 | 1000 |
 | `fsrs_v7_default` | +0.1410 ± 0.0227 | +0.2472 ± 0.0233 | 0.3382 ± 0.0091 | 0.7339 ± 0.0042 | 1000 |
 | `dash_mcm` | -0.1688 ± 0.0363 | -0.2295 ± 0.0401 | 0.3523 ± 0.0094 | 0.6578 ± 0.0062 | 1000 |
 | `dash` | -0.3731 ± 0.0482 | -0.2964 ± 0.0435 | 0.3557 ± 0.0096 | 0.6458 ± 0.0064 | 1000 |
-| `avg` | — | — | 0.3745 ± 0.0108 | 0.5745 ± 0.0047 | 1000 |
+| `avg` | -0.6323 ± 0.0678 | -0.4592 ± 0.0513 | 0.3745 ± 0.0108 | 0.5745 ± 0.0047 | 1000 |
 | `dash_act_r` | -0.4984 ± 0.0536 | -0.3186 ± 0.0477 | 0.3929 ± 0.0106 | 0.5441 ± 0.0071 | 1000 |
 | `fsrs_v6_recency` | +0.0757 ± 0.0256 | +0.2777 ± 0.0209 | 0.4050 ± 0.0120 | 0.6698 ± 0.0047 | 1000 |
 | `fsrs_v6` | +0.0737 ± 0.0261 | +0.2758 ± 0.0208 | 0.4064 ± 0.0121 | 0.6690 ± 0.0048 | 1000 |
-| `fsrs_v4_5` | +0.0923 ± 0.0258 | **+0.3486 ± 0.0197** | 0.4103 ± 0.0121 | 0.6997 ± 0.0046 | 1000 |
+| `fsrs_v4_5` | +0.0923 ± 0.0258 | +0.3486 ± 0.0197 | 0.4103 ± 0.0121 | 0.6997 ± 0.0046 | 1000 |
 | `act_r` | -0.5768 ± 0.0539 | -0.3479 ± 0.0469 | 0.4226 ± 0.0133 | 0.5042 ± 0.0058 | 1000 |
 | `fsrs_v4` | +0.0300 ± 0.0279 | +0.3293 ± 0.0206 | 0.4664 ± 0.0144 | 0.6850 ± 0.0047 | 1000 |
 | `fsrs_v5` | -0.0292 ± 0.0305 | +0.3086 ± 0.0209 | 0.4939 ± 0.0170 | 0.6589 ± 0.0048 | 1000 |
@@ -85,6 +86,7 @@ While the original benchmark focused primarily on next-review recall probability
 | `sm2_anki` | -0.4713 ± 0.0673 | +0.1005 ± 0.0377 | 0.8207 ± 0.0460 | 0.5705 ± 0.0067 | 1000 |
 | `sm2_trainable` | -0.7598 ± 0.0726 | -0.0556 ± 0.0391 | 0.8604 ± 0.0438 | 0.5446 ± 0.0066 | 1000 |
 | `sm2` | -0.7455 ± 0.0753 | +0.0706 ± 0.0343 | — | — | 1000 |
+| `echo` | **+0.1981 ± 0.0149** | **+0.3541 ± 0.0136** | — | — | 1000 |
 <!-- RESULTS_TABLE_SEC_END -->
 
 ![Second-level Scheduling Efficiency](resources/scheduling_efficiency_sec.png)
@@ -231,9 +233,9 @@ Classic rule-based and parameterized SuperMemo-2 schedulers:
 
 ### Statistical Baselines (`src/algorithm/baseline/`)
 
-- **`avg`** (0 params | ---): Strictly causal running mean of prior review outcomes (starting at `0.9`).
-- **`moving_avg`** (0 params | ---): Strictly causal online logit moving average ($\ell \leftarrow \ell + 0.3(y - \sigma(\ell))$, initialized at $\ell = 1.2$).
-- *Special treatment:* Neither baseline models a forgetting curve $R(t)$, so both output `intervals = NaN` (propagating cleanly to `NaN` / `—` in Scheduling Efficiency and excluded from scheduling curves) and serve strictly as LogLoss / AUC baselines.
+- **`avg`** (0 params | ---): Strictly causal running mean of prior review outcomes (starting at `0.9`), paired with binary $\{0, +\infty\}$ scheduling ($I_i = +\infty$ if $p_i \ge \mathrm{DR}$, else $0$).
+- **`moving_avg`** (0 params | ---): Strictly causal online logit moving average ($\ell \leftarrow \ell + 0.3(y - \sigma(\ell))$, initialized at $\ell = 1.2$), paired with binary $\{0, +\infty\}$ scheduling ($I_i = +\infty$ if $p_i \ge \mathrm{DR}$, else $0$).
+- **`echo`** (0 params | IL/FIL, G): Adversarial logging-policy echo baseline with no forgetting curve (`p_recall = NaN`, propagating cleanly to `—` in LogLoss and AUC). Combines **asymmetric zero-interval refusal** (using the strictly causal `moving_avg` pass-rate estimate to emit $I_i = 0$ whenever $\hat{p}_i < \mathrm{DR}$, guaranteeing $0$ score with no penalty) with **logging-policy echo** (tracking the historical Anki logging policy's interval growth via an EMA of $\log(\Delta_t / \Delta_{t,\text{prev}})$ keyed by previous rating and emitting $1.5 \cdot \hat{\Delta}_t$ identically across all target DRs).
 
 ---
 

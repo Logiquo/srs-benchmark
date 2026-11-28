@@ -33,12 +33,13 @@ class PredictionOutput:
                 raise ValueError(f"intervals[{dr}] shape {ivl.shape} != ({n},)")
             if n > 0:
                 is_all_nan = bool(np.isnan(ivl).all())
-                if not (np.isfinite(ivl).all() or is_all_nan):
-                    raise ValueError(f"intervals[{dr}] must be either all finite or all NaN")
+                is_valid_nonneg = bool(not np.isnan(ivl).any() and (ivl >= 0.0).all())
+                if not (is_valid_nonneg or is_all_nan):
+                    raise ValueError(f"intervals[{dr}] must be either all non-negative (finite or +inf) or all NaN")
                 if ivl_all_nan is None:
                     ivl_all_nan = is_all_nan
                 elif ivl_all_nan != is_all_nan:
-                    raise ValueError("intervals must be consistently all finite or all NaN across all DRs")
+                    raise ValueError("intervals must be consistently all non-negative or all NaN across all DRs")
 
 
 class BaseScheduler(Protocol):

@@ -130,3 +130,15 @@ def test_causality_harness_accepts_causal_and_rejects_leaky():
     assert_no_future_leakage(_CausalDummyScheduler(), user)
     with pytest.raises(AssertionError):
         assert_no_future_leakage(_LeakyDummyScheduler(), user)
+
+
+@pytest.mark.parametrize("algo_name", ["avg", "moving_avg", "echo"])
+@pytest.mark.parametrize("mode", ["day", "sec"])
+def test_baseline_schedulers_causality(algo_name: str, mode: Mode):
+    from algorithm.registry import create_scheduler
+
+    user = _make_synthetic_user(n=80)
+    sched = create_scheduler(algo_name)
+    assert_no_future_leakage(sched, user, target_drs=[80, 90], mode=mode)
+    pred = sched.predict_user(user, [80, 90], mode)
+    pred.validate([80, 90])

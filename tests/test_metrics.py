@@ -22,6 +22,10 @@ def test_future_lapse_busts_infinite_interval():
     assert np.isclose(raw_c, -0.40)
     assert compute_scheduling_skill(delta_t, y, delta_lapse, np.array([1e9, 1e9]), dr=90) < 0.0
 
+    # Literal +inf matches the finite-limit behavior (never-lapsed card with delta_lapse=+inf is not busted)
+    raw_inf, _ = compute_scheduling_score(delta_t, y, delta_lapse, np.array([np.inf, np.inf]), dr=90)
+    assert np.isclose(raw_inf, -0.40)
+
 
 def test_elementary_score_strictly_proper_on_synthetic_lifespans():
     rng = np.random.default_rng(0)

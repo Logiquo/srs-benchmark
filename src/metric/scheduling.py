@@ -21,11 +21,11 @@ def compute_scheduling_score(
     Returns ``(raw_score, oracle_score)``.
     """
     ivl = np.asarray(intervals, dtype=np.float64)
-    if len(ivl) == 0 or not np.isfinite(ivl).all():
+    if len(ivl) == 0 or np.isnan(ivl).any() or np.isneginf(ivl).any():
         return float("nan"), float("nan")
     tau = round(1.0 - dr / 100.0, 6)
     claim = delta_t <= ivl
-    busted = claim & (ivl >= delta_lapse)
+    busted = claim & np.isfinite(delta_lapse) & (ivl >= delta_lapse)
     safe_win = claim & (~busted) & (y == 1)
 
     s = np.where(busted, -(1.0 - tau), np.where(safe_win, tau, 0.0))
