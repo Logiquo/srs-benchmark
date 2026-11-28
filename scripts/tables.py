@@ -15,9 +15,26 @@ MARKERS = {
     "day": ("<!-- RESULTS_TABLE_DAY_START -->", "<!-- RESULTS_TABLE_DAY_END -->"),
     "sec": ("<!-- RESULTS_TABLE_SEC_START -->", "<!-- RESULTS_TABLE_SEC_END -->"),
 }
+MAX_ALGO_NAME_LEN = 26
 
 
-def format_leaderboard_markdown(summary: dict[str, Any], *, stage: str = "all") -> str:
+def truncate_algo_name(name: str, max_len: int = MAX_ALGO_NAME_LEN) -> str:
+    """Symmetrically truncate long algorithm names to <prefix>..<suffix>."""
+    if len(name) <= max_len:
+        return name
+    if max_len <= 2:
+        return name[:max_len]
+    prefix_len = (max_len - 2) // 2
+    suffix_len = max_len - 2 - prefix_len
+    return f"{name[:prefix_len]}..{name[-suffix_len:]}"
+
+
+def format_leaderboard_markdown(
+    summary: dict[str, Any],
+    *,
+    stage: str = "all",
+    max_name_len: int = MAX_ALGO_NAME_LEN,
+) -> str:
     """Format a GitHub-Flavored Markdown leaderboard table from an evaluation summary."""
     meta = summary["meta"]
     stage_data: dict[str, Any] = summary["stages"][stage]
@@ -96,8 +113,9 @@ def format_leaderboard_markdown(summary: dict[str, Any], *, stage: str = "all") 
             ],
             default=0,
         )
+        display_algo = truncate_algo_name(algo, max_name_len)
         lines.append(
-            f"| `{algo}` | {s90_str} | {s80_str} | {ll_str} | {auc_str} | {n_users_algo} |"
+            f"| `{display_algo}` | {s90_str} | {s80_str} | {ll_str} | {auc_str} | {n_users_algo} |"
         )
     return "\n".join(lines)
 
