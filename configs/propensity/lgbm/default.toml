@@ -17,8 +17,10 @@ seed = 42
 [hyperparams]
 max_per_user = 4000
 n_bins = 40
-num_boost_round = 200
-learning_rate = 0.05
-num_leaves = 63
-min_child_samples = 200
+num_boost_round = 250
+learning_rate = 0.12
+num_leaves = 31
+max_depth = 6
+max_bin = 63
+min_child_samples = 100
 early_stopping_rounds = 25
