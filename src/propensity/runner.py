@@ -38,27 +38,12 @@ def _git_commit_or_unknown() -> str:
         return "unknown"
 
 
-def _extract_observed_delta_t(
-    revlogs: pd.DataFrame,
-    mode: Mode,
-    *,
-    max_interval_days: int = 3650,
-) -> np.ndarray:
-    """Extract observed elapsed times (in days) for valid non-first reviews."""
-    if revlogs.empty:
-        return np.empty(0, dtype=np.float64)
-    cids = revlogs["card_id"].to_numpy()
-    seen: set[int] = set()
-    is_first = np.array([(int(c) not in seen and not seen.add(int(c))) for c in cids], dtype=bool)
+def _delta_t_at_indices(revlogs: pd.DataFrame, review_idx: np.ndarray, mode: Mode) -> np.ndarray:
+    """Extract observed elapsed times (in days) at exact ``review_idx`` positions."""
     if mode == "day":
-        ed = revlogs["elapsed_days"].to_numpy(dtype=np.float64)
-        mask = (~is_first) & (ed >= 1.0) & (ed <= float(max_interval_days))
-        return ed[mask]
+        return revlogs["elapsed_days"].to_numpy(dtype=np.float64)[review_idx]
     if mode == "sec":
-        es = revlogs["elapsed_seconds"].to_numpy(dtype=np.float64)
-        dt = np.where(es > 0.0, es / SECONDS_PER_DAY, np.nan)
-        mask = (~is_first) & (es > 0.0) & (dt <= float(max_interval_days))
-        return dt[mask]
+        return revlogs["elapsed_seconds"].to_numpy(dtype=np.float64)[review_idx] / SECONDS_PER_DAY
     raise ValueError(f"Unsupported mode: {mode!r}")
 
 
@@ -240,7 +225,7 @@ def run_check(
     mode: Mode = "day",
     split_name: str = "eval",
     compare_run: str | None = None,
-    n_calib_users: int = 100,
+    n_calib_users: int | None = None,
     clip_max: float = 20.0,
     primary_dr: int = 90,
     results_dir: Path | None = None,
@@ -264,20 +249,50 @@ def run_check(
     results.append(check_gate3_normalization(policy, sample_user, mode, max_interval_days=cfg.max_interval_days))
     results.append(check_gate4_synthetic_oracle(dr=primary_dr, clip_max=clip_max, seed=cfg.seed))
 
+    # Gate 5 always reads from cached inference parquets; build any missing cache first.
+    calib_uids = eval_uids if n_calib_users is None else eval_uids[:n_calib_users]
+    run_infer(cfg, mode=mode, split_name=split_name, user_ids=calib_uids, overwrite=False)
+    cache_dir = propensity_cache_dir(cfg.out_dir, mode, split_name, run_name)
+
+    def _load_cached_gate5(
+        uid: int,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None] | None:
+        pfile = cache_dir / f"user_{uid}.parquet"
+        if not pfile.exists():
+            return None
+        table = pq.read_table(pfile)
+        ridx = table.column("review_idx").to_numpy(zero_copy_only=False).astype(np.int32, copy=False)
+        if len(ridx) == 0:
+            return None
+        lp = table.column("log_pi").to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+        lo = (
+            table.column("cdf_lo").to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+            if "cdf_lo" in table.column_names
+            else None
+        )
+        hi = (
+            table.column("cdf_hi").to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+            if "cdf_hi" in table.column_names
+            else None
+        )
+        u = load_user_data(cfg.data_dir, uid, processed_dir=cfg.processed_dir)
+        dt_days = _delta_t_at_indices(u.revlogs, ridx, mode)
+        return lp, dt_days, lo, hi
+
     lp_list: list[np.ndarray] = []
     dt_list: list[np.ndarray] = []
     lo_list: list[np.ndarray | None] = []
     hi_list: list[np.ndarray | None] = []
-    for uid in eval_uids[:n_calib_users]:
-        u = load_user_data(cfg.data_dir, uid, processed_dir=cfg.processed_dir)
-        dt_days = _extract_observed_delta_t(u.revlogs, mode, max_interval_days=cfg.max_interval_days)
-        if len(dt_days) == 0:
-            continue
-        out = policy.predict_log_density(u, mode, max_interval_days=cfg.max_interval_days)
-        lp_list.append(out.log_pi)
-        dt_list.append(dt_days)
-        lo_list.append(out.cdf_lo)
-        hi_list.append(out.cdf_hi)
+    io_workers = min(8, max(1, cfg.num_workers))
+    with ThreadPoolExecutor(max_workers=io_workers) as pool:
+        for item in pool.map(_load_cached_gate5, calib_uids):
+            if item is None:
+                continue
+            lp, dt_days, lo, hi = item
+            lp_list.append(lp)
+            dt_list.append(dt_days)
+            lo_list.append(lo)
+            hi_list.append(hi)
 
     results.append(
         check_gate5_calibration_and_ess(

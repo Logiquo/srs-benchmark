@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from scipy.stats import kendalltau, spearmanr
+from scipy.stats import kendalltau, kstest, spearmanr
 
 from benchmark.config import Mode
 from benchmark.data import UserData
@@ -304,30 +304,39 @@ def check_gate5_calibration_and_ess(
 
     # Per-user ESS under clipped log-uniform IPS weights
     ess_list: list[float] = []
+    ess_abs_list: list[float] = []
     clip_frac_list: list[float] = []
+    max_weight = 0.0
     for lp, dt in zip(log_pi_list, delta_t_list, strict=True):
         w_t = target_log_uniform_density(dt, mode)
         raw_w = w_t / np.maximum(np.exp(lp), 1e-12)
         clip_frac_list.append(float(np.mean(raw_w >= clip_max)))
         w = np.minimum(raw_w, clip_max)
+        if len(w) > 0:
+            max_weight = max(max_weight, float(np.max(w)))
         ws = float(w.sum())
         wsq = float(np.dot(w, w))
         if wsq > 0 and len(w) > 0:
-            ess_list.append((ws * ws / wsq) / len(w))
+            ess_abs = ws * ws / wsq
+            ess_abs_list.append(ess_abs)
+            ess_list.append(ess_abs / len(w))
 
     median_ess = float(np.median(ess_list)) if ess_list else 0.0
+    median_user_ess = float(np.median(ess_abs_list)) if ess_abs_list else 0.0
     mean_clip_frac = float(np.mean(clip_frac_list)) if clip_frac_list else 1.0
 
-    # Randomized PIT decile MAE (handles both continuous and discrete CDFs cleanly)
+    # Randomized PIT decile MAE & KS statistic (handles both continuous and discrete CDFs cleanly)
     pit_mae = float("nan")
+    pit_ks = float("nan")
     if all(lo is not None and hi is not None for lo, hi in zip(cdf_lo_list, cdf_hi_list, strict=True)):
         lo_all = np.concatenate([x for x in cdf_lo_list if x is not None])
         hi_all = np.concatenate([x for x in cdf_hi_list if x is not None])
         rng = np.random.default_rng(seed)
-        u = lo_all + rng.random(len(lo_all)) * np.maximum(hi_all - lo_all, 0.0)
-        hist, _ = np.histogram(np.clip(u, 0.0, 1.0), bins=10, range=(0.0, 1.0))
+        u = np.clip(lo_all + rng.random(len(lo_all)) * np.maximum(hi_all - lo_all, 0.0), 0.0, 1.0)
+        hist, _ = np.histogram(u, bins=10, range=(0.0, 1.0))
         deciles = hist / max(len(u), 1)
         pit_mae = float(np.mean(np.abs(deciles - 0.1)))
+        pit_ks = float(kstest(u, "uniform").statistic)
 
     nll_ok = nll < marginal_nll
     ess_ok = min_ess <= median_ess <= max_ess
@@ -343,9 +352,12 @@ def check_gate5_calibration_and_ess(
             "nll": nll,
             "marginal_logu_nll": marginal_nll,
             "nll_ok": nll_ok,
+            "median_user_ess": median_user_ess,
             "median_ess": median_ess,
+            "max_weight": max_weight,
             "mean_clip_frac": mean_clip_frac,
             "ess_ok": ess_ok,
+            "pit_ks": pit_ks,
             "pit_decile_mae": pit_mae,
             "pit_ok": pit_ok,
         },
