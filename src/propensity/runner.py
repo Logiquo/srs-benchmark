@@ -176,6 +176,13 @@ def run_infer(
     uids = cfg.eval_user_ids if user_ids is None else user_ids
 
     out_dir = propensity_cache_dir(cfg.out_dir, mode, split_name, run_name)
+    if overwrite:
+        if user_ids is None:
+            if out_dir.exists():
+                shutil.rmtree(out_dir)
+        else:
+            for uid in uids:
+                (out_dir / f"user_{uid}.parquet").unlink(missing_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     todo_uids: list[int] = []

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -73,6 +74,9 @@ def run_inference(
     out_dir = cfg.predictions_dir(mode, split, algo_name)
     n_workers = workers if workers is not None else cfg.workers
     do_overwrite = cfg.overwrite if overwrite is None else overwrite
+    if do_overwrite and out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     done_cnt = 0
     skip_cnt = 0
