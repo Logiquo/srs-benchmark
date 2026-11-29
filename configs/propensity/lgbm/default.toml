@@ -1,0 +1,24 @@
+model = "lgbm_hist"
+run_name = "lgbm_hist"
+
+[paths]
+train_split = "configs/splits/pretrain_500_50_train.txt"
+val_split = "configs/splits/pretrain_500_50_val.txt"
+eval_split = "configs/splits/eval.txt"
+data_dir = "data/anki-revlogs-10k-id"
+processed_dir = "data/processed"
+out_dir = "artifacts/propensity"
+
+[trainer]
+device = "cpu"
+num_workers = 8
+seed = 42
+
+[hyperparams]
+max_per_user = 4000
+n_bins = 40
+num_boost_round = 200
+learning_rate = 0.05
+num_leaves = 63
+min_child_samples = 200
+early_stopping_rounds = 25

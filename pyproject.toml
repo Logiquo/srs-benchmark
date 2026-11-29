@@ -17,6 +17,7 @@ dependencies = [
     "scikit-learn>=1.5",
     "matplotlib>=3.9",
     "tqdm>=4.66",
+    "lightgbm>=4.0",
 ]
 
 [project.optional-dependencies]
@@ -38,9 +39,10 @@ rocm = [
 [project.scripts]
 srs-bench = "benchmark.cli:main"
 srs-train = "training.cli:main"
+srs-propensity = "propensity.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/algorithm", "src/metric", "src/benchmark", "src/training"]
+packages = ["src/algorithm", "src/metric", "src/propensity", "src/benchmark", "src/training"]
 
 [tool.uv]
 conflicts = [

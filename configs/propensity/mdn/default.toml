@@ -1,0 +1,26 @@
+model = "mdn"
+run_name = "mdn"
+
+[paths]
+train_split = "configs/splits/pretrain_500_50_train.txt"
+val_split = "configs/splits/pretrain_500_50_val.txt"
+eval_split = "configs/splits/eval.txt"
+data_dir = "data/anki-revlogs-10k-id"
+processed_dir = "data/processed"
+out_dir = "artifacts/propensity"
+
+[trainer]
+device = "auto"
+num_workers = 8
+seed = 42
+
+[hyperparams]
+max_per_user = 20000
+n_components = 12
+hidden_dim = 256
+n_blocks = 4
+dropout = 0.05
+epochs = 6
+batch_size = 4096
+lr = 1e-3
+weight_decay = 1e-4
