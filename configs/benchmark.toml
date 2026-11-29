@@ -11,9 +11,6 @@ splits_dir = "configs/splits"
 target_drs = [70, 80, 85, 88, 90, 92, 94, 96]
 primary_dr = 90
 
-# Unbiased calendar follow-up horizon (days before end of each user's log)
-follow_up_days = 180
-
 # Maximum valid elapsed interval (days) included in evaluation
 max_interval_days = 3650
 

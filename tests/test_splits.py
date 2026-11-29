@@ -1,21 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from benchmark.evaluate import compute_delta_lapse, extract_eval_arrays
-
-
-def test_compute_delta_lapse_monotonicity():
-    card_ids = np.array([0, 0, 0, 0, 1, 1])
-    days = np.array([0, 10, 40, 50, 0, 15], dtype=np.float64)
-    ratings = np.array([3, 3, 1, 3, 3, 3])
-
-    dl = compute_delta_lapse(card_ids, days, ratings)
-    assert np.isnan(dl[0])
-    assert dl[1] == 40.0
-    assert dl[2] == 30.0
-    assert np.isinf(dl[3])
-    assert np.isnan(dl[4])
-    assert np.isinf(dl[5])
+from benchmark.evaluate import extract_eval_arrays
 
 
 def test_extract_eval_arrays_day_and_sec_modes():
@@ -29,13 +15,14 @@ def test_extract_eval_arrays_day_and_sec_modes():
         "duration": [1000, 1000, 1000, 1000],
     })
 
-    idx_day, y_day, dt_day, dl_day = extract_eval_arrays(df, mode="day", follow_up_days=180)
-    assert idx_day.tolist() == [2]
-    assert y_day.tolist() == [1]
-    assert dt_day.tolist() == [10.0]
-    assert dl_day.tolist() == [220.0]
+    idx_day, y_day, dt_day = extract_eval_arrays(df, mode="day")
+    assert idx_day.tolist() == [2, 3]
+    assert y_day.tolist() == [1, 0]
+    assert dt_day.tolist() == [10.0, 210.0]
 
-    idx_sec, _, dt_sec, _ = extract_eval_arrays(df, mode="sec", follow_up_days=180)
-    assert idx_sec.tolist() == [1, 2]
+    idx_sec, y_sec, dt_sec = extract_eval_arrays(df, mode="sec")
+    assert idx_sec.tolist() == [1, 2, 3]
+    assert y_sec.tolist() == [1, 1, 0]
     assert np.isclose(dt_sec[0], 3600 / 86400.0)
     assert np.isclose(dt_sec[1], 10.0)
+    assert np.isclose(dt_sec[2], 210.0)

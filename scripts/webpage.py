@@ -456,7 +456,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function renderAll() {
       const meta = currentSummary().meta;
       document.getElementById("metaSubtitle").textContent =
-        `Split: ${meta.split} · Mode: ${currentMode} · ${meta.n_users_evaluated} users · ${meta.total_test_reviews.toLocaleString()} evaluated reviews · ≥${meta.follow_up_days}-day follow-up horizon`;
+        `Split: ${meta.split} · Mode: ${currentMode} · ${meta.n_users_evaluated} users · ${meta.total_test_reviews.toLocaleString()} evaluated reviews · propensity=${meta.propensity}`;
       renderModelBar();
       const rows = getRows();
       renderChart(rows);
@@ -548,21 +548,21 @@ def build_webpage(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate interactive results webpage at resources/index.html")
     parser.add_argument("--dev", action="store_true", help="Use dev split instead of eval split")
-    parser.add_argument("--horizon", type=int, default=180, help="Follow-up horizon in days")
+    parser.add_argument("--propensity", required=True, help="Propensity run name (e.g. mdn, resmlp_hist)")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
     split = "dev" if args.dev else "eval"
     summaries: dict[str, dict[str, Any]] = {}
     for mode in ("day", "sec"):
-        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_h{args.horizon}.json"
+        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_{args.propensity}.json"
         if summary_path.exists():
             summaries[mode] = json.loads(summary_path.read_text(encoding="utf-8"))
         else:
             print(f"[skip] Missing {summary_path}")
 
     if not summaries:
-        raise FileNotFoundError(f"No summary JSON found for split={split!r}, horizon={args.horizon}")
+        raise FileNotFoundError(f"No summary JSON found for split={split!r}, propensity={args.propensity!r}")
 
     out = build_webpage(summaries, args.out, split=split)
     print(f"Saved interactive webpage ({split}, modes={list(summaries)}) to {out}")

@@ -67,10 +67,10 @@ def format_leaderboard_markdown(
     split = meta.get("split", "eval")
     n_users = meta["n_users_evaluated"]
     total_reviews = meta["total_test_reviews"]
-    horizon = meta["follow_up_days"]
+    propensity = meta["propensity"]
     caption = (
         f"*{split} split ({n_users} users, {total_reviews:,} evaluated reviews, "
-        f"{horizon}-day follow-up horizon, stage=`{stage}`). Sorted by LogLoss ↓.*\n"
+        f"propensity=`{propensity}`, stage=`{stage}`). Sorted by LogLoss ↓.*\n"
     )
 
     lines = [
@@ -134,7 +134,7 @@ def _replace_section(text: str, start_marker: str, end_marker: str, body: str) -
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inject benchmark tables into README.md")
     parser.add_argument("--dev", action="store_true", help="Use dev split instead of eval split")
-    parser.add_argument("--horizon", type=int, default=180, help="Follow-up horizon in days")
+    parser.add_argument("--propensity", required=True, help="Propensity run name (e.g. mdn, resmlp_hist)")
     parser.add_argument("--stage", default="all", help="Lifecycle stage (all, early, mid, late)")
     parser.add_argument("--readme", type=Path, default=README_PATH)
     args = parser.parse_args()
@@ -144,7 +144,7 @@ def main() -> int:
     updated_modes: list[str] = []
 
     for mode, (start_m, end_m) in MARKERS.items():
-        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_h{args.horizon}.json"
+        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_{args.propensity}.json"
         if not summary_path.exists():
             print(f"[skip] Missing {summary_path}")
             continue
@@ -154,7 +154,7 @@ def main() -> int:
         updated_modes.append(mode)
 
     if not updated_modes:
-        raise FileNotFoundError(f"No summary JSON found for split={split!r}, horizon={args.horizon}")
+        raise FileNotFoundError(f"No summary JSON found for split={split!r}, propensity={args.propensity!r}")
 
     args.readme.write_text(readme, encoding="utf-8")
     print(f"Updated {args.readme} with {split} tables for modes: {', '.join(updated_modes)}")

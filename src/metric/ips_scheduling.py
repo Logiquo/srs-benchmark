@@ -67,9 +67,9 @@ def compute_ips_scheduling_score(
 
 
 class IPSSchedulingMetric(BaseMetric[dict[int, tuple[float, float, float]]]):
-    """Strictly proper IPS-weighted Elementary Quantile Score (no FLM)."""
+    """Strictly proper IPS-weighted Elementary Quantile Score (IPS-EQS)."""
 
-    name = "ips_scheduling"
+    name = "scheduling"
 
     def __init__(
         self,
@@ -98,11 +98,9 @@ class IPSSchedulingMetric(BaseMetric[dict[int, tuple[float, float, float]]]):
         y: np.ndarray,
         delta_t: np.ndarray,
         intervals: dict[int, np.ndarray],
-        log_pi: np.ndarray | None = None,
+        log_pi: np.ndarray,
         **_: Any,
     ) -> dict[int, tuple[float, float, float]]:
-        if log_pi is None:
-            return {dr: (float("nan"), float("nan"), float("nan")) for dr in self.target_drs}
         weights = compute_ips_weights(
             delta_t,
             log_pi,

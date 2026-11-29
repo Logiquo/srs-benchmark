@@ -72,17 +72,14 @@ Exits with code `0` iff all checked gates pass.
 
 ## Using with `srs-bench eval`
 
-Once per-user propensities are cached via `srs-propensity infer`, pass `--propensity <run_name>` to `srs-bench eval`:
+Once per-user propensities are cached via `srs-propensity infer`, pass `--propensity <run_name>` (required) to `srs-bench eval`:
 
 ```bash
-srs-bench eval --split eval --mode day --horizon 180 --propensity resmlp_hist
-srs-bench eval --split eval --mode sec --horizon 180 --propensity mdn
-
-# Full-log evaluation (no 180-day follow-up truncation needed for IPS-EQS):
-srs-bench eval --split eval --mode day --horizon 0 --propensity resmlp_hist --clip-max 20
+srs-bench eval --split eval --mode day --propensity resmlp_hist
+srs-bench eval --split eval --mode sec --propensity mdn --clip-max 20
 ```
 
-Results are written to `artifacts/results/<mode>/<split>/summary_h<horizon>_<run_name>.json` alongside `scheduling` (FLM), `log_loss`, and `auc`.
+Results are written to `artifacts/results/<mode>/<split>/summary_<run_name>.json` containing `scheduling` (IPS-EQS), `log_loss`, and `auc` evaluated across the full review log.
 
 ---
 

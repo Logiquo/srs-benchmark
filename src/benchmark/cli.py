@@ -34,9 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev = sub.add_parser("eval", help="Evaluate cached predictions across metrics and stages")
     p_ev.add_argument("--split", default="dev")
     p_ev.add_argument("--mode", choices=["day", "sec"], default="day")
-    p_ev.add_argument("--horizon", type=int, default=None, help="Follow-up calendar horizon in days (0 = full log)")
     p_ev.add_argument("--algos", nargs="*", default=None, help="Subset of algorithms to evaluate")
-    p_ev.add_argument("--propensity", default=None, help="Propensity run name for IPS-EQS (e.g. resmlp_hist)")
+    p_ev.add_argument("--propensity", required=True, help="Propensity run name for IPS-EQS (e.g. resmlp_hist, mdn)")
     p_ev.add_argument("--clip-max", type=float, default=20.0, help="IPS weight clipping threshold M")
     p_ev.add_argument("--predictions-dir", default=None, help="Optional override directory for cached predictions")
     p_ev.add_argument("--workers", type=int, default=None)
@@ -81,11 +80,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "eval":
         summary = evaluate_predictions(
             cfg,
+            propensity=args.propensity,
             split=args.split,
             mode=args.mode,
             algos=args.algos,
-            follow_up_days=args.horizon,
-            propensity=args.propensity,
             clip_max=args.clip_max,
             predictions_dir=Path(args.predictions_dir) if args.predictions_dir else None,
             workers=args.workers,

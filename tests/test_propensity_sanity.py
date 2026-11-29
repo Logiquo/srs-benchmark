@@ -181,6 +181,7 @@ def test_ips_scheduling_metric_interface() -> None:
     intervals = {80: np.full(n, 15.0), 90: np.full(n, 8.0)}
 
     metric = IPSSchedulingMetric((80, 90), mode="day", clip_max=20.0, n_resamples=50, seed=42)
+    assert metric.name == "scheduling"
     u1 = metric.score_user(y=y, delta_t=dt, intervals=intervals, log_pi=log_pi)
     u2 = metric.score_user(y=y, delta_t=dt, intervals=intervals, log_pi=log_pi)
     agg = metric.aggregate([u1, u2])

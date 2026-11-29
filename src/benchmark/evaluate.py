@@ -12,45 +12,21 @@ import pyarrow.parquet as pq
 
 from benchmark.config import BenchmarkConfig, Mode
 from benchmark.data import load_user_data
-from metric import IPSSchedulingMetric, default_metrics
+from metric import default_metrics
 from metric.base import BaseMetric
 from propensity.runner import load_aligned_propensity, propensity_cache_dir
 
 SECONDS_PER_DAY = 86400.0
 
 
-def compute_delta_lapse(card_ids: np.ndarray, time_axis: np.ndarray, ratings: np.ndarray) -> np.ndarray:
-    """Cumulative elapsed time from prior review of the same card to earliest lapse >= i (+inf if never)."""
-    n = len(card_ids)
-    prev_time = np.full(n, np.nan, dtype=np.float64)
-    last_t: dict[int, float] = {}
-    for i in range(n):
-        c = int(card_ids[i])
-        if c in last_t:
-            prev_time[i] = last_t[c]
-        last_t[c] = float(time_axis[i])
-
-    next_lapse = np.full(n, np.inf, dtype=np.float64)
-    earliest: dict[int, float] = {}
-    for i in range(n - 1, -1, -1):
-        c = int(card_ids[i])
-        if int(ratings[i]) == 1:
-            earliest[c] = float(time_axis[i])
-        if c in earliest:
-            next_lapse[i] = earliest[c]
-    return next_lapse - prev_time
-
-
 def extract_eval_arrays(
     revlogs: pd.DataFrame,
     *,
     mode: Mode = "day",
-    follow_up_days: int = 180,
     max_interval_days: int = 3650,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return ``(review_idx, y, delta_t, delta_lapse)`` arrays for unbiased evaluation."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return ``(review_idx, y, delta_t)`` arrays across the user's full review log."""
     cids = revlogs["card_id"].to_numpy()
-    days = revlogs["day_offset"].to_numpy(dtype=np.float64)
     ed = revlogs["elapsed_days"].to_numpy(dtype=np.float64)
     es = revlogs["elapsed_seconds"].to_numpy(dtype=np.float64)
     rat = revlogs["rating"].to_numpy(dtype=np.int32)
@@ -61,24 +37,15 @@ def extract_eval_arrays(
     if mode == "day":
         dt_all = ed
         valid_dt = (ed >= 1.0) & (ed <= float(max_interval_days))
-        dl_all = compute_delta_lapse(cids, days, rat)
     elif mode == "sec":
         dt_all = np.where(es > 0.0, es / SECONDS_PER_DAY, np.nan)
         valid_dt = (es > 0.0) & (dt_all <= float(max_interval_days))
-        cum = np.zeros(len(cids), dtype=np.float64)
-        card_t: dict[int, float] = {}
-        for i in range(len(cids)):
-            c = int(cids[i])
-            card_t[c] = 0.0 if c not in card_t else card_t[c] + (es[i] / SECONDS_PER_DAY if es[i] > 0 else max(ed[i], 0.0))
-            cum[i] = card_t[c]
-        dl_all = compute_delta_lapse(cids, cum, rat)
     else:
         raise ValueError(f"Unsupported mode: {mode!r}")
 
-    in_horizon = (days <= days.max() - follow_up_days) if (follow_up_days > 0 and len(days) > 0) else np.ones(len(days), dtype=bool)
-    mask = (~is_first) & valid_dt & in_horizon
+    mask = (~is_first) & valid_dt
     idx = np.flatnonzero(mask).astype(np.int32)
-    return idx, (rat[mask] > 1).astype(np.int8), dt_all[mask], dl_all[mask]
+    return idx, (rat[mask] > 1).astype(np.int8), dt_all[mask]
 
 
 def _load_aligned(
@@ -121,9 +88,8 @@ def _eval_one_user(
         Path,
         Path,
         Path,
-        Path | None,
+        Path,
         Mode,
-        int,
         int,
         tuple[int, ...],
         dict[str, tuple[int, int | None]],
@@ -138,7 +104,6 @@ def _eval_one_user(
         pred_root,
         prop_dir,
         mode,
-        horizon,
         max_interval_days,
         target_drs,
         stages,
@@ -146,20 +111,17 @@ def _eval_one_user(
         metric_list,
     ) = task
     user = load_user_data(data_dir, uid, processed_dir=processed_dir)
-    idx, y, dt, dl = extract_eval_arrays(
+    idx, y, dt = extract_eval_arrays(
         user.revlogs,
         mode=mode,
-        follow_up_days=horizon,
         max_interval_days=max_interval_days,
     )
     if len(idx) == 0:
         return uid, "empty", [], 0, {}
 
-    log_pi: np.ndarray | None = None
-    if prop_dir is not None:
-        log_pi = load_aligned_propensity(prop_dir / f"user_{uid}.parquet", idx)
-        if log_pi is None:
-            return uid, "missing", ["__propensity__"], 0, {}
+    log_pi = load_aligned_propensity(prop_dir / f"user_{uid}.parquet", idx)
+    if log_pi is None:
+        return uid, "missing", ["__propensity__"], 0, {}
 
     preds = {a: _load_aligned(pred_root / a / f"user_{uid}.parquet", idx, target_drs) for a in algos}
     missing = [a for a, v in preds.items() if v is None]
@@ -173,8 +135,7 @@ def _eval_one_user(
             continue
         y_s = y[smask]
         dt_s = dt[smask]
-        dl_s = dl[smask]
-        lp_s = log_pi[smask] if log_pi is not None else None
+        lp_s = log_pi[smask]
         stage_scores: dict[str, dict[str, Any]] = {}
         for algo in algos:
             p_all, i_all = preds[algo]  # type: ignore[misc]
@@ -184,7 +145,6 @@ def _eval_one_user(
                 m.name: m.score_user(
                     y=y_s,
                     delta_t=dt_s,
-                    delta_lapse=dl_s,
                     p_recall=p_s,
                     intervals=i_slice,
                     log_pi=lp_s,
@@ -200,18 +160,16 @@ def _eval_one_user(
 def evaluate_predictions(
     cfg: BenchmarkConfig,
     *,
+    propensity: str,
     split: str = "dev",
     mode: Mode = "day",
     algos: list[str] | None = None,
-    follow_up_days: int | None = None,
-    propensity: str | None = None,
     clip_max: float = 20.0,
     predictions_dir: Path | None = None,
     metrics: Sequence[BaseMetric[Any]] | None = None,
     workers: int | None = None,
 ) -> dict[str, Any]:
-    """Metric-agnostic evaluator: aligns arrays, delegates per-user scoring & aggregation to metrics."""
-    horizon = cfg.follow_up_days if follow_up_days is None else follow_up_days
+    """Evaluate cached predictions using IPS-EQS (propensity required), LogLoss, and AUC."""
     pred_root = (
         Path(predictions_dir)
         if predictions_dir is not None
@@ -224,14 +182,12 @@ def evaluate_predictions(
     if not algos:
         raise ValueError(f"No algorithms found to evaluate under {pred_root}")
 
-    prop_dir: Path | None = None
-    if propensity is not None:
-        prop_dir = propensity_cache_dir(cfg.artifacts_dir / "propensity", mode, split, propensity)
-        if not prop_dir.exists():
-            raise FileNotFoundError(
-                f"No cached propensity parquets found under {prop_dir}. "
-                f"Run 'srs-propensity infer --config configs/propensity/{propensity}.toml --mode {mode}' first."
-            )
+    prop_dir = propensity_cache_dir(cfg.artifacts_dir / "propensity", mode, split, propensity)
+    if not prop_dir.exists():
+        raise FileNotFoundError(
+            f"No cached propensity parquets found under {prop_dir}. "
+            f"Run 'srs-propensity infer --config configs/propensity/<family>/default.toml --split {split} --mode {mode}' first."
+        )
 
     if metrics is not None:
         metric_list = list(metrics)
@@ -239,24 +195,14 @@ def evaluate_predictions(
         metric_list = list(
             default_metrics(
                 cfg.target_drs,
+                mode=mode,
+                clip_max=clip_max,
+                max_interval_days=cfg.max_interval_days,
                 n_resamples=cfg.bootstrap_samples,
                 confidence_level=cfg.confidence_level,
                 seed=cfg.seed,
             )
         )
-        if propensity is not None:
-            metric_list.insert(
-                0,
-                IPSSchedulingMetric(
-                    cfg.target_drs,
-                    mode=mode,
-                    clip_max=clip_max,
-                    max_interval_days=cfg.max_interval_days,
-                    n_resamples=cfg.bootstrap_samples,
-                    confidence_level=cfg.confidence_level,
-                    seed=cfg.seed,
-                ),
-            )
 
     collected: dict[str, dict[str, dict[str, list[Any]]]] = {
         stage: {algo: {m.name: [] for m in metric_list} for algo in algos}
@@ -273,7 +219,6 @@ def evaluate_predictions(
             pred_root,
             prop_dir,
             mode,
-            horizon,
             cfg.max_interval_days,
             cfg.target_drs,
             cfg.stages,
@@ -330,7 +275,8 @@ def evaluate_predictions(
     meta: dict[str, Any] = {
         "mode": mode,
         "split": split,
-        "follow_up_days": horizon,
+        "propensity": propensity,
+        "clip_max": clip_max,
         "target_drs": list(cfg.target_drs),
         "primary_dr": cfg.primary_dr,
         "n_users_requested": len(user_ids),
@@ -339,9 +285,6 @@ def evaluate_predictions(
         "n_users_skipped_missing": skipped_missing,
         "total_test_reviews": total_rev,
     }
-    if propensity is not None:
-        meta["propensity"] = propensity
-        meta["clip_max"] = clip_max
 
     summary: dict[str, Any] = {
         "meta": meta,
@@ -356,6 +299,5 @@ def evaluate_predictions(
 
     out_dir = cfg.results_dir(mode, split)
     out_dir.mkdir(parents=True, exist_ok=True)
-    suffix = f"_{propensity}" if propensity is not None else ""
-    (out_dir / f"summary_h{horizon}{suffix}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (out_dir / f"summary_{propensity}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary

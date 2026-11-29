@@ -236,7 +236,6 @@ def run_check(
     n_calib_users: int = 100,
     clip_max: float = 20.0,
     primary_dr: int = 90,
-    follow_up_days: int = 180,
     results_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run the 6 anti-cheating and calibration sanity gates on a trained propensity run."""
@@ -287,21 +286,21 @@ def run_check(
 
     if compare_run is not None:
         res_root = results_dir or (cfg.out_dir.parent / "results" / mode / split_name)
-        f_a = res_root / f"summary_h{follow_up_days}_{run_name}.json"
-        f_b = res_root / f"summary_h{follow_up_days}_{compare_run}.json"
+        f_a = res_root / f"summary_{run_name}.json"
+        f_b = res_root / f"summary_{compare_run}.json"
         if f_a.exists() and f_b.exists():
             sa = json.loads(f_a.read_text(encoding="utf-8"))
             sb = json.loads(f_b.read_text(encoding="utf-8"))
             dr_key = str(primary_dr)
             scores_a = {
-                algo: vals["ips_scheduling"][dr_key]["skill"]
+                algo: vals["scheduling"][dr_key]["skill"]
                 for algo, vals in sa["stages"]["all"].items()
-                if "ips_scheduling" in vals and dr_key in vals["ips_scheduling"]
+                if "scheduling" in vals and dr_key in vals["scheduling"]
             }
             scores_b = {
-                algo: vals["ips_scheduling"][dr_key]["skill"]
+                algo: vals["scheduling"][dr_key]["skill"]
                 for algo, vals in sb["stages"]["all"].items()
-                if "ips_scheduling" in vals and dr_key in vals["ips_scheduling"]
+                if "scheduling" in vals and dr_key in vals["scheduling"]
             }
             results.append(check_gate6_cross_propensity_agreement(scores_a, scores_b))
         else:

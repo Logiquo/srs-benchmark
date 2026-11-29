@@ -37,7 +37,7 @@ def plot_scheduling_efficiency(
     meta = summary["meta"]
     drs: list[int] = [int(d) for d in meta["target_drs"]]
     stage_data: dict[str, Any] = summary["stages"][stage]
-    horizon = meta["follow_up_days"]
+    propensity = meta["propensity"]
     mode = meta["mode"]
     split = meta.get("split", "eval")
     n_users = meta["n_users_evaluated"]
@@ -76,7 +76,7 @@ def plot_scheduling_efficiency(
     ax.set_title(
         f"Scheduling Efficiency Benchmark ({split})\n"
         f"{mode_label} | {n_users} Users, {total_reviews:,} Test Reviews, "
-        f"≥{horizon}-Day Follow-up (stage={stage})",
+        f"propensity={propensity} (stage={stage})",
         fontsize=13.0,
         fontweight="bold",
         pad=12,
@@ -106,7 +106,7 @@ def plot_scheduling_efficiency(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate day & sec charts into resources/")
     parser.add_argument("--dev", action="store_true", help="Use dev split instead of eval split")
-    parser.add_argument("--horizon", type=int, default=180, help="Follow-up horizon in days")
+    parser.add_argument("--propensity", required=True, help="Propensity run name (e.g. mdn, resmlp_hist)")
     parser.add_argument("--stage", default="all", help="Lifecycle stage (all, early, mid, late)")
     parser.add_argument("--max-algos", type=int, default=12, help="Top-K models to plot (0 = all)")
     parser.add_argument("--y-min", type=float, default=-0.05, help="Lower y-axis limit")
@@ -116,7 +116,7 @@ def main() -> int:
     split = "dev" if args.dev else "eval"
     generated: list[Path] = []
     for mode in ("day", "sec"):
-        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_h{args.horizon}.json"
+        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_{args.propensity}.json"
         if not summary_path.exists():
             print(f"[skip] Missing {summary_path}")
             continue
@@ -129,7 +129,7 @@ def main() -> int:
         print(f"Saved {out}")
 
     if not generated:
-        raise FileNotFoundError(f"No summary JSON found for split={split!r}, horizon={args.horizon}")
+        raise FileNotFoundError(f"No summary JSON found for split={split!r}, propensity={args.propensity!r}")
     return 0
 
 

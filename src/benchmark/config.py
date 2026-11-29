@@ -17,7 +17,6 @@ class BenchmarkConfig:
 
     target_drs: tuple[int, ...] = (70, 80, 85, 88, 90, 92, 94, 96)
     primary_dr: int = 90
-    follow_up_days: int = 180
     max_interval_days: int = 3650
     stages: dict[str, tuple[int, int | None]] = field(
         default_factory=lambda: {
@@ -80,7 +79,6 @@ def load_config(path: str | Path = "configs/benchmark.toml") -> BenchmarkConfig:
         splits_dir=Path(paths.get("splits_dir", "configs/splits")),
         target_drs=tuple(int(d) for d in ev.get("target_drs", [70, 80, 85, 88, 90, 92, 94, 96])),
         primary_dr=int(ev.get("primary_dr", 90)),
-        follow_up_days=int(ev.get("follow_up_days", 180)),
         max_interval_days=int(ev.get("max_interval_days", 3650)),
         stages=stages,
         workers=int(runner.get("workers", 8)),
