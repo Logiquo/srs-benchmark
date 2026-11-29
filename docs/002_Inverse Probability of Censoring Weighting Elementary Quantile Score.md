@@ -1,0 +1,218 @@
+# Inverse Probability of Censoring Weighting Elementary Quantile Score (IPS-EQS)
+
+This document explains IPS-EQS—an unbiased extension of the Elementary Quantile Score (`000`) that fixes both the `moving_avg` / `echo` exploits and the conservative bias of FLM-EQS (`001`). It is written for readers with a general math and computer science background, without assuming formal training in statistics.
+
+---
+
+## 1. Why Pure EQS and FLM-EQS Are Not Enough
+
+In [000_Elementary Quantile Score.md](000_Elementary%20Quantile%20Score.md), we showed that the raw Elementary Quantile Score:
+
+$$
+s_i(I_i, \rho) = \mathbf{1}[\Delta_i \le I_i(\rho)] \cdot (y_i - \rho)
+$$
+
+is strictly proper: if we average over the true distribution, the uniquely best interval a scheduler can output is the true $`\rho`$-quantile interval $`I_i^{\star}(\rho)`$.
+
+So why did trivial baselines still beat real schedulers in practice?
+
+1. **Observational bias in review logs:** Real review logs are not collected at random times. Regardless of whether a card's memory lasts days or months, the user's historical scheduler (e.g., Anki / SM-2 / FSRS) deliberately schedules each review right around its target retention before forgetting occurs (where $`R_i^{\star}(t) \approx 0.90`$). Consequently, for any given card, there are very few observations past its scheduled due time where $`R_i^{\star}(t) < \rho`$. A trivial baseline like `moving_avg` ($`\{0, +\infty\}`$) exploits this by collecting easy $`1 - \rho`$ rewards around the historical scheduler's chosen intervals while rarely getting punished for $`+\infty`$ predictions.
+2. **Why FLM-EQS failed:** In [001_Future-Lapse Monotonicity Elementary Quantile Score.md](001_Future-Lapse%20Monotonicity%20Elementary%20Quantile%20Score.md), we added Future-Lapse Monotonicity (FLM) to penalize $`+\infty`$ intervals. However:
+   - The `echo` baseline—which estimates the user's typical review interval and outputs $`1.5\times`$ that estimate when recall probability exceeds $`\rho`$—breaks FLM-EQS by avoiding $`+\infty`$ busts without modeling memory.
+   - More fundamentally, FLM-EQS breaks unbiasedness: it penalizes even an oracle that outputs the exact true interval $`I_i^{\star}(\rho)`$, systematically favoring conservative schedulers that under-predict intervals.
+
+To evaluate schedulers fairly across time without introducing conservative bias, we need Inverse Probability of Censoring Weighting (IPS)—also known as Inverse Propensity Scoring.
+
+---
+
+## 2. Core Concepts Explained Intuitively
+
+### 2.1 What Is IPS (Inverse Probability Weighting)?
+
+Imagine you want to know the average temperature of a city over the whole year, but your sensor only records 90% of its readings in summer and 10% in winter. If you take a plain average of the recorded readings, your answer will be heavily biased toward summer.
+
+To fix this, you give each winter reading $`9\times`$ more weight than each summer reading (dividing by the probability of being observed). That restores a balanced view of the whole year.
+
+In spaced repetition logs, each card's review time is unevenly sampled relative to its own forgetting curve:
+- Intervals near the historical scheduler's due date (high target retention) are heavily over-represented.
+- Intervals past the historical scheduler's due date (where $`R_i^{\star}(t) < \rho`$) are heavily under-represented ("censored" because the card was already reviewed earlier).
+
+Let $`f_i^{\star}(t)`$ be the probability density that review $`i`$ happens at elapsed time $`t`$, and let $`\pi(t)`$ be a clean target evaluation distribution (for example, uniform over $`(0, T_{\max}]`$, or any fixed reference distribution over time). IPS assigns each review $`i`$ at observed elapsed time $`\Delta_i`$ a weight:
+
+$$
+w_i = \frac{\pi(\Delta_i)}{\hat{f}_i(\Delta_i)},
+$$
+
+where $`\hat{f}_i(\Delta_i)`$ is a learned propensity model's predicted density at $`\Delta_i`$.
+
+- Reviews at common intervals (high $`\hat{f}_i(\Delta_i)`$) get smaller weights.
+- Reviews at rare intervals (low $`\hat{f}_i(\Delta_i)`$) get larger weights.
+
+The IPS-EQS per-review score and normalized skill score are simply the weighted versions of `000`:
+
+$$
+s_i^{\mathrm{IPS}}(I_i, \rho) = w_i \cdot s_i(I_i, \rho) = w_i \cdot \mathbf{1}[\Delta_i \le I_i(\rho)] \cdot (y_i - \rho),
+$$
+
+$$
+S_{\mathrm{IPS}}@\rho = \frac{\sum_{i=1}^{N} w_i\, s_i(I_i, \rho)}{\sum_{i=1}^{N} w_i\, (1 - \rho)\, y_i}.
+$$
+
+---
+
+### 2.2 What Is a Propensity Model?
+
+A propensity model is a model that predicts when the next review will happen—not whether the user will remember or forget.
+
+Given a card's causal history up to review $`i - 1`$ (denoted $`\mathcal{H}_{i-1}`$), the propensity model outputs a probability distribution $`\hat{f}_i(t)`$ (with cumulative distribution $`\hat{F}_i(t) = \Pr(\Delta_i \le t \mid \mathcal{H}_{i-1})`$) over the elapsed time $`\Delta_i`$.
+
+Crucially, during training and inference, the propensity model never sees the actual outcome $`y_i`$ (recall or lapse at review $`i`$).
+
+---
+
+### 2.3 What Is PIT (Probability Integral Transform)?
+
+How do we know if our propensity model $`\hat{F}_i(t)`$ actually matches the real distribution of review times? We use the Probability Integral Transform (PIT).
+
+For each observed review $`i`$ at elapsed time $`\Delta_i`$, we compute:
+
+$$
+u_i = \hat{F}_i(\Delta_i) \in [0, 1].
+$$
+
+In plain English, $`u_i`$ asks: "At what percentile of my propensity model's prediction did the review actually occur?"
+
+If the propensity model is well-calibrated:
+- 10% of actual reviews should fall in the bottom 10% of predictions ($`u_i \in [0, 0.1]`$),
+- 10% should fall in $`[0.1, 0.2]`$, and so on.
+
+Therefore, a well-calibrated propensity model produces a flat (Uniform$`[0, 1]`$) histogram of $`u_i`$ values:
+- **U-shaped histogram:** the model is overconfident (predicted distributions are too narrow, so many observations land in the tails).
+- **Hump-shaped histogram:** the model is underconfident (predicted distributions are too wide).
+- **Tilted left or right:** the model systematically predicts too early or too late.
+
+---
+
+### 2.4 What Is ESS (Effective Sample Size)?
+
+Even if an estimator is unbiased on average, a single huge weight can ruin a finite-sample estimate. Suppose you have $`N = 1{,}000`$ reviews, and one review gets weight $`w_1 = 10{,}000`$ while the other 999 get weight $`w_i = 1`$. Your "1,000-review average" is really controlled by just one data point.
+
+Effective Sample Size (ESS) (Kish's formula) measures how many equally-weighted samples your weighted dataset is effectively worth:
+
+$$
+\mathrm{ESS} = \frac{\left(\sum_{i=1}^{N} w_i\right)^2}{\sum_{i=1}^{N} w_i^2} \in [1, N], \qquad \text{ESS Ratio} = \frac{\mathrm{ESS}}{N} \in (0, 1].
+$$
+
+- If all weights are equal ($`w_i = c`$), $`\mathrm{ESS} = N`$ (100% efficiency).
+- If one weight dominates all others, $`\mathrm{ESS} \approx 1`$.
+
+A healthy ESS means no small handful of extreme weights is hijacking the benchmark score, keeping statistical variance under control.
+
+---
+
+## 3. Proof: IPS-EQS Is Unbiased and Preserves `000` Properties
+
+We build directly on the notation of [000_Elementary Quantile Score.md](000_Elementary%20Quantile%20Score.md) and [001_Future-Lapse Monotonicity Elementary Quantile Score.md](001_Future-Lapse%20Monotonicity%20Elementary%20Quantile%20Score.md).
+
+Fix a review $`i`$ and condition on the card's history $`\mathcal{H}_{i-1}`$. Let:
+- $`R_i^{\star}(t) = \Pr(Y_i = 1 \mid \Delta_i = t, \mathcal{H}_{i-1})`$ be the true strictly decreasing forgetting curve,
+- $`I_i^{\star}(\rho) = (R_i^{\star})^{-1}(\rho)`$ be the true $`\rho`$-quantile interval,
+- $`f_i^{\star}(t)`$ be the true elapsed-time density of $`\Delta_i`$ given $`\mathcal{H}_{i-1}`$,
+- $`\pi(t) > 0`$ be the target evaluation density on $`(0, T_{\max}]`$.
+
+### 3.1 Exact Unbiasedness Under a True Propensity Model
+
+Assume the propensity model is exact ($`\hat{f}_i(t) = f_i^{\star}(t)`$) and satisfies positivity ($`f_i^{\star}(t) > 0`$ wherever $`\pi(t) > 0`$). Using the two-step law of total expectation (first average over recall/lapse $`Y_i`$ at a fixed $`\Delta_i = t`$, then integrate over $`\Delta_i \sim f_i^{\star}(t)`$):
+
+$$
+\mathbb{E}\big[s_i^{\mathrm{IPS}}(I_i, \rho)\big]
+= \int_{0}^{T_{\max}} \frac{\pi(t)}{f_i^{\star}(t)} \cdot \mathbb{E}\big[s_i(I_i, \rho) \mid \Delta_i = t\big] \cdot f_i^{\star}(t)\, dt.
+$$
+
+The unknown historical logging density $`f_i^{\star}(t)`$ cancels out completely. Substituting $`\mathbb{E}[s_i(I_i, \rho) \mid \Delta_i = t] = \mathbf{1}[t \le I_i]\big(R_i^{\star}(t) - \rho\big)`$ gives:
+
+$$
+\mathbb{E}\big[s_i^{\mathrm{IPS}}(I_i, \rho)\big]
+= \int_{0}^{\min(I_i, T_{\max})} \big(R_i^{\star}(t) - \rho\big)\, \pi(t)\, dt.
+$$
+
+Differentiating with respect to $`I_i \in (0, T_{\max})`$ yields:
+
+$$
+\frac{\partial}{\partial I_i}\, \mathbb{E}\big[s_i^{\mathrm{IPS}}(I_i, \rho)\big] = \big(R_i^{\star}(I_i) - \rho\big)\, \pi(I_i).
+$$
+
+Because $`\pi(I_i) > 0`$, $`R_i^{\star}(t) > \rho`$ for $`t < I_i^{\star}(\rho)`$, and $`R_i^{\star}(t) < \rho`$ for $`t > I_i^{\star}(\rho)`$:
+- The expected IPS-EQS score is uniquely maximized at the exact true interval $`I_i = I_i^{\star}(\rho)`$.
+- Unlike FLM-EQS, there is zero downward shift and zero bias toward conservative schedulers.
+- Under a broad target distribution $`\pi(t)`$ (such as uniform on $`(0, T_{\max}]`$), $`I_i = +\infty`$ is integrated over the entire tail where $`R_i^{\star}(t) < \rho`$, eliminating the `moving_avg` exploit.
+
+### 3.2 Preservation of `000` Optimum Equivalence and Integral Identities
+
+Because every weight $`w_i > 0`$ is positive and independent of $`I_i(\rho)`$ and $`\rho`$, the IPS-weighted regret $`w_i\, g_i(\rho) = w_i\big(o_i(\rho) - s_i(\rho)\big)`$ remains non-negative ($`w_i\, g_i(\rho) \ge 0`$). Repeating the proofs in [000_Elementary Quantile Score.md](000_Elementary%20Quantile%20Score.md) line by line gives:
+
+1. **Optimum equivalence:** $`\mathrm{LogLoss}_{w} = 0 \iff S_{\mathrm{IPS}}@\rho = 1`$ for all $`\rho \in (0, 1)`$, where $`\mathrm{LogLoss}_w`$ is the $`w_i`$-weighted LogLoss.
+2. **Integral over $`\rho \in (0, 1)`$:** Integrating the weighted regret recovers the $`w_i`$-weighted MSE (Brier Score) under uniform weighting and $`\mathrm{LogLoss}_w`$ under $`\tfrac{1}{\rho(1-\rho)}`$ weighting—whose expectations evaluate the memory model across the unbiased target time distribution $`\pi(t)`$ rather than the biased logging distribution $`f_i^{\star}(t)`$.
+
+---
+
+## 4. Why Outcome-Blind Propensity + Reasonable PIT & ESS Guarantees Reliable Model Ranking
+
+In practice, no learned propensity model $`\hat{f}_i(t)`$ is 100% identical to $`f_i^{\star}(t)`$. Why can we still trust IPS-EQS to rank memory models correctly?
+
+### 4.1 Theorem: Outcome-Blind Propensity Models Preserve Properness and Ranking Direction
+
+Suppose the propensity model $`\hat{f}_i(t)`$ satisfies two structural properties:
+1. **Outcome-blindness (strict causality):** $`\hat{f}_i(t)`$ is trained and evaluated using only past history $`\mathcal{H}_{i-1}`$; it never observes the current outcome $`y_i`$ (or any future outcomes). Thus, given $`\mathcal{H}_{i-1}`$ and $`\Delta_i = t`$, the weight $`w_i(t) = \pi(t) / \hat{f}_i(t)`$ is conditionally independent of $`Y_i`$.
+2. **Positivity:** $`\hat{f}_i(t) > 0`$ everywhere on $`(0, T_{\max}]`$.
+
+Define the effective time-weighting density induced by the propensity model:
+
+$$
+q_i(t) := \pi(t) \cdot \frac{f_i^{\star}(t)}{\hat{f}_i(t)} > 0.
+$$
+
+Even when $`\hat{f}_i(t) \ne f_i^{\star}(t)`$, taking the expectation over $`Y_i`$ and $`\Delta_i`$ gives:
+
+$$
+\mathbb{E}\big[s_i^{\mathrm{IPS}}(I_i, \rho)\big]
+= \int_{0}^{\min(I_i, T_{\max})} \big(R_i^{\star}(t) - \rho\big)\, q_i(t)\, dt.
+$$
+
+This has two immediate consequences:
+
+1. **The true interval $`I_i^{\star}(\rho)`$ remains the unique global optimum:**  
+   Because $`q_i(t) > 0`$ everywhere and does not depend on $`Y_i`$, the derivative $`\big(R_i^{\star}(I_i) - \rho\big)\, q_i(I_i)`$ still equals zero if and only if $`I_i = I_i^{\star}(\rho)`$. An outcome-blind propensity model cannot shift the optimum toward conservative or aggressive intervals.
+2. **Correct model comparison:**  
+   For any two memory models $`A`$ and $`B`$ proposing intervals $`I_i^{(A)}`$ and $`I_i^{(B)}`$:
+
+   $$
+   \mathbb{E}\big[s_i^{\mathrm{IPS}}(I_i^{(A)}, \rho) - s_i^{\mathrm{IPS}}(I_i^{(B)}, \rho)\big]
+   = \int_{0}^{T_{\max}} \Big(\mathbf{1}[t \le I_i^{(A)}] - \mathbf{1}[t \le I_i^{(B)}]\Big)\big(R_i^{\star}(t) - \rho\big)\, q_i(t)\, dt.
+   $$
+
+   Whenever model $`A`$ moves closer to the true $`I_i^{\star}(\rho)`$ than model $`B`$ (i.e., includes times where $`R_i^{\star}(t) > \rho`$ or excludes times where $`R_i^{\star}(t) < \rho`$), the integrand is strictly positive—regardless of the exact shape of $`q_i(t) > 0`$.
+
+> [!IMPORTANT]
+> **Why outcome leakage would break this:** If a propensity model accidentally saw $`y_i`$ (or correlated future outcomes), its weights $`w_i`$ would differ for $`Y_i = 1`$ vs. $`Y_i = 0`$, turning $`R_i^{\star}(t)`$ into a distorted curve $`\tilde{R}_i(t) \ne R_i^{\star}(t)`$ and corrupting model rankings.
+
+### 4.2 Why PIT + ESS + Multiple Propensity Models Close the Statistical Loop
+
+Theoretical unbiasedness in expectation is necessary, but in a finite dataset of $`N`$ reviews we also need statistical reliability:
+
+1. **Reasonable PIT ($`\hat{F}_i(\Delta_i) \approx \mathrm{Uniform}[0, 1]`$):**  
+   Guarantees $`\hat{f}_i(t) \approx f_i^{\star}(t)`$, so the effective evaluation density $`q_i(t)`$ stays close to our intended target $`\pi(t)`$—preventing any time region from being silently ignored or over-amplified.
+2. **Reasonable ESS (high ESS / $`\mathrm{ESS}/N`$):**  
+   Guarantees that the weights $`w_i`$ have bounded variance. By the Law of Large Numbers and concentration bounds, a large ESS ensures the empirical sample average $`\frac{1}{N}\sum_{i=1}^N w_i s_i`$ concentrates tightly around its true expectation $`\mathbb{E}[w_i s_i]`$, so model rankings do not flip due to finite-sample noise.
+3. **Cross-validation across multiple propensity models:**  
+   Because every outcome-blind propensity model with $`q_i(t) > 0`$ agrees on the true optimum $`I_i^{\star}(\rho)`$, we train multiple independent propensity model architectures. If memory model rankings remain consistent across different propensity models (each verified by PIT and ESS), we have strong empirical confirmation that the rankings reflect true scheduling capability rather than propensity-model artifacts.
+
+---
+
+## 5. Propensity Model Diagnostics: PIT & ESS Table
+
+*(Placeholder — to be populated after training and evaluating candidate propensity models.)*
+
+| Propensity Model | NLL / LogLoss ↓ | PIT Calibration (KS ↓) | ESS | ESS Ratio (%) | Max Weight | Notes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| — | — | — | — | — | — | — |
