@@ -237,8 +237,13 @@ Theoretical unbiasedness in expectation is necessary, but in a finite dataset of
 
 ## 5. Propensity Model Diagnostics: PIT & ESS Table
 
-*(Placeholder — to be populated after training and evaluating candidate propensity models.)*
+All three models were trained on `configs/splits/pretrain_500_50_train.txt` (500 users, `user_id >= 5000`) with early stopping on `pretrain_500_50_val.txt` (50 users), and evaluated out-of-sample on the disjoint `eval` split (`user_id < 5000`) with weight cap $`M = 20.0`$ under the log-uniform target distribution. `ESS` and `ESS Ratio (%)` report per-user medians across evaluated users; `Max Weight` reflects the configured cap (with clip fraction noted in `Notes`).
 
 | Propensity Model | Mode | NLL / LogLoss ↓ | PIT Calibration (KS ↓) | ESS | ESS Ratio (%) | Max Weight | Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| — | — | — | — | — | — | — | — |
+| `resmlp_hist` | `day` | 2.2494 | 0.0205 | 1,154.4 | 6.70% | 20.0 | 32 features, 128 log bins, 1,000 eval users, 0.48% clipped |
+| `resmlp_hist` | `sec` | 0.4309 | 0.0103 | 1,598.9 | 6.25% | 20.0 | 32 features, 128 log bins, 1,000 eval users, 0.57% clipped |
+| `mdn` | `day` | 2.1500 | 0.0356 | 992.4 | 5.96% | 20.0 | 34 features, 12 log-normal components, 1,000 eval users, 0.55% clipped |
+| `mdn` | `sec` | 0.3503 | 0.0375 | 1,494.0 | 5.92% | 20.0 | 34 features, 12 log-normal components, 1,000 eval users, 0.68% clipped |
+| `lgbm_hist` | `day` | 2.3734 | 0.0715 | 1,305.8 | 7.61% | 20.0 | 27 features, 40 quantile log bins, 1,000 eval users, 0.36% clipped |
+| `lgbm_hist` | `sec` | 0.5418 | 0.0518 | 1,718.5 | 6.72% | 20.0 | 27 features, 40 quantile log bins, 1,000 eval users, 0.48% clipped |
