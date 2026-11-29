@@ -41,12 +41,12 @@ See [001_Future-Lapse Monotonicity Elementary Quantile Score.md](docs/001_Future
 
 ---
 
-## 2026-11-29 — Inverse Probability of Censoring Weighting Elementary Quantile Score (IPS-EQS)
+## 2026-11-29 — Inverse Propensity Scoring Elementary Quantile Score (IPS-EQS)
 
-Replaced FLM-EQS with Inverse Probability of Censoring Weighting Elementary Quantile Score (IPS-EQS) to restore unbiased evaluation of spaced repetition schedulers.
+Replaced FLM-EQS with Inverse Propensity Scoring Elementary Quantile Score (IPS-EQS) to restore unbiased evaluation of spaced repetition schedulers.
 
 **Why we moved beyond FLM-EQS:** The `echo` baseline—which ignores forgetting curves and simply scales a moving-average prediction of the next review interval—breaks FLM-EQS by avoiding $`+\infty`$ interval explosions. More fundamentally, FLM-EQS is a biased estimator: penalizing earlier recalled reviews using future lapses systematically shifts the optimal interval downward and favors overly conservative schedulers over better-calibrated ones.
 
-**How IPS-EQS fixes this:** IPS-EQS keeps the original Elementary Quantile Score unbiased by reweighting each observed review with the inverse probability (density) of its actual elapsed time $`\Delta_i`$, estimated by a learned propensity model. Standard results from inverse probability weighting show that as long as the propensity model is blind to the actual recall/lapse outcome $`y_i`$ during training and only predicts the scheduling (elapsed-time) distribution, IPS-EQS preserves strict properness and correctly distinguishes stronger memory models from weaker ones. To guard against propensity-model misspecification, we also train multiple independent propensity models to cross-validate our rankings, verified via Probability Integral Transform (PIT) and Effective Sample Size (ESS) diagnostics.
+**How IPS-EQS fixes this:** IPS-EQS keeps the original Elementary Quantile Score unbiased by reweighting each observed review with the clipped inverse propensity of its actual elapsed time $`\Delta_i`$ relative to a log-uniform target distribution, estimated by a learned propensity model. Standard results from inverse propensity scoring show that as long as the propensity model is blind to the actual recall/lapse outcome $`y_i`$ during training and only predicts the scheduling (elapsed-time) distribution, IPS-EQS preserves strict properness (even under weight clipping) and correctly distinguishes stronger memory models from weaker ones. To guard against propensity-model misspecification, we also train multiple independent propensity models to cross-validate our rankings, verified via Probability Integral Transform (PIT) and Effective Sample Size (ESS) diagnostics.
 
-See [002_Inverse Probability of Censoring Weighting Elementary Quantile Score.md](docs/002_Inverse%20Probability%20of%20Censoring%20Weighting%20Elementary%20Quantile%20Score.md) for the intuitive explanation, mathematical proofs, and propensity-model diagnostic table.
+See [002_Inverse Propensity Scoring Elementary Quantile Score.md](docs/002_Inverse%20Propensity%20Scoring%20Elementary%20Quantile%20Score.md) for the intuitive explanation, mathematical proofs, and propensity-model diagnostic table.
