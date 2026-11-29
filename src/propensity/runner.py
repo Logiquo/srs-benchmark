@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -147,6 +147,43 @@ def _load_trained_policy(cfg: PropensityRunConfig) -> tuple[Any, str]:
     return load_propensity(spec.name, weights_path, **load_kwargs), run_name
 
 
+_CPU_INFER_POLICY: Any = None
+
+
+def _init_cpu_infer_worker(model_name: str, family: str, weights_path: str, threads_per_proc: int) -> None:
+    global _CPU_INFER_POLICY
+    load_kwargs: dict[str, Any] = {"n_jobs": threads_per_proc} if family == "lgbm" else {"device": "cpu"}
+    _CPU_INFER_POLICY = load_propensity(model_name, Path(weights_path), **load_kwargs)
+
+
+def _write_propensity_parquet(out_dir: Path, uid: int, pred: Any) -> None:
+    cols: dict[str, Any] = {
+        "review_idx": pred.review_idx.astype(np.int32),
+        "log_pi": pred.log_pi.astype(np.float64),
+    }
+    if pred.cdf_lo is not None and pred.cdf_hi is not None:
+        cols["cdf_lo"] = pred.cdf_lo.astype(np.float64)
+        cols["cdf_hi"] = pred.cdf_hi.astype(np.float64)
+    table = pa.table(cols)
+    out_file = out_dir / f"user_{uid}.parquet"
+    tmp_file = out_dir / f"user_{uid}.parquet.tmp.{os.getpid()}"
+    pq.write_table(table, tmp_file, compression="snappy")
+    os.replace(tmp_file, out_file)
+
+
+def _cpu_infer_one_user(
+    task: tuple[int, Path, Path, Path, Mode, int],
+) -> str:
+    uid, data_dir, processed_dir, out_dir, mode, max_interval_days = task
+    user = load_user_data(data_dir, uid, processed_dir=processed_dir)
+    pred = _CPU_INFER_POLICY.predict_log_density(user, mode, max_interval_days=max_interval_days)
+    pred.validate(mode)
+    if len(pred.review_idx) == 0:
+        return "empty"
+    _write_propensity_parquet(out_dir, uid, pred)
+    return "done"
+
+
 def run_infer(
     cfg: PropensityRunConfig,
     *,
@@ -157,7 +194,13 @@ def run_infer(
 ) -> dict[str, Any]:
     """Run causal propensity inference and cache per-user parquet files."""
     t0 = time.perf_counter()
-    policy, run_name = _load_trained_policy(cfg)
+    spec = get_propensity_spec(cfg.model_name)
+    run_name = cfg.run_name or spec.name
+    weights_path = propensity_run_dir(cfg.out_dir, run_name) / spec.weights_filename
+    if not weights_path.exists():
+        raise FileNotFoundError(
+            f"Trained propensity weights not found at {weights_path}. Run 'srs-propensity train --config ...' first."
+        )
     uids = cfg.eval_user_ids if user_ids is None else user_ids
 
     out_dir = propensity_cache_dir(cfg.out_dir, mode, split_name, run_name)
@@ -179,32 +222,42 @@ def run_infer(
         else:
             todo_uids.append(uid)
 
-    def _load_user(uid: int) -> tuple[int, Any]:
-        return uid, load_user_data(cfg.data_dir, uid, processed_dir=cfg.processed_dir)
-
     done = 0
     empty = 0
-    io_workers = min(8, max(1, cfg.num_workers))
-    with ThreadPoolExecutor(max_workers=io_workers) as io_pool:
-        for uid, user in io_pool.map(_load_user, todo_uids):
-            pred = policy.predict_log_density(user, mode, max_interval_days=cfg.max_interval_days)
-            pred.validate(mode)
-            if len(pred.review_idx) == 0:
-                empty += 1
-                continue
-            cols: dict[str, Any] = {
-                "review_idx": pred.review_idx.astype(np.int32),
-                "log_pi": pred.log_pi.astype(np.float64),
-            }
-            if pred.cdf_lo is not None and pred.cdf_hi is not None:
-                cols["cdf_lo"] = pred.cdf_lo.astype(np.float64)
-                cols["cdf_hi"] = pred.cdf_hi.astype(np.float64)
-            table = pa.table(cols)
-            out_file = out_dir / f"user_{uid}.parquet"
-            tmp_file = out_dir / f"user_{uid}.parquet.tmp.{os.getpid()}"
-            pq.write_table(table, tmp_file, compression="snappy")
-            os.replace(tmp_file, out_file)
-            done += 1
+    if todo_uids:
+        if cfg.device == "cpu" and cfg.num_workers >= 4 and len(todo_uids) > 1:
+            threads_per_proc = 4
+            n_procs = max(1, cfg.num_workers // threads_per_proc)
+            tasks = [
+                (uid, cfg.data_dir, cfg.processed_dir, out_dir, mode, cfg.max_interval_days)
+                for uid in todo_uids
+            ]
+            with ProcessPoolExecutor(
+                max_workers=n_procs,
+                initializer=_init_cpu_infer_worker,
+                initargs=(spec.name, spec.family, str(weights_path), threads_per_proc),
+            ) as pool:
+                for status in pool.map(_cpu_infer_one_user, tasks, chunksize=4):
+                    if status == "done":
+                        done += 1
+                    else:
+                        empty += 1
+        else:
+            policy, _ = _load_trained_policy(cfg)
+
+            def _load_user(uid: int) -> tuple[int, Any]:
+                return uid, load_user_data(cfg.data_dir, uid, processed_dir=cfg.processed_dir)
+
+            io_workers = min(8, max(1, cfg.num_workers))
+            with ThreadPoolExecutor(max_workers=io_workers) as io_pool:
+                for uid, user in io_pool.map(_load_user, todo_uids):
+                    pred = policy.predict_log_density(user, mode, max_interval_days=cfg.max_interval_days)
+                    pred.validate(mode)
+                    if len(pred.review_idx) == 0:
+                        empty += 1
+                        continue
+                    _write_propensity_parquet(out_dir, uid, pred)
+                    done += 1
 
     return {
         "model": cfg.model_name,

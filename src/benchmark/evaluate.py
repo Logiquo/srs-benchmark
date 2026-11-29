@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from benchmark.config import BenchmarkConfig, Mode
@@ -80,6 +82,15 @@ def _load_aligned(
         for dr in target_drs
     }
     return p_recall, intervals
+
+
+def _init_eval_worker() -> None:
+    """Prevent PyArrow/BLAS thread oversubscription inside forked eval workers."""
+    os.environ["OMP_NUM_THREADS"] = "1"
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    pa.set_cpu_count(1)
+    pa.set_io_thread_count(1)
 
 
 def _eval_one_user(
@@ -233,7 +244,7 @@ def evaluate_predictions(
         for m in metric_list:
             if m.name == "auc":
                 m.score_user(y=np.array([0, 1], dtype=np.int8), p_recall=np.array([0.2, 0.8], dtype=np.float64))
-        with ProcessPoolExecutor(max_workers=n_workers) as pool:
+        with ProcessPoolExecutor(max_workers=n_workers, initializer=_init_eval_worker) as pool:
             results = list(pool.map(_eval_one_user, tasks, chunksize=max(1, len(tasks) // (n_workers * 4))))
     else:
         results = [_eval_one_user(t) for t in tasks]
