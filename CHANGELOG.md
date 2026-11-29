@@ -50,3 +50,22 @@ Replaced FLM-EQS with Inverse Propensity Scoring Elementary Quantile Score (IPS-
 **How IPS-EQS fixes this:** IPS-EQS keeps the original Elementary Quantile Score unbiased by reweighting each observed review with the clipped inverse propensity of its actual elapsed time $`\Delta_i`$ relative to a log-uniform target distribution, estimated by a learned propensity model. Standard results from inverse propensity scoring show that as long as the propensity model is blind to the actual recall/lapse outcome $`y_i`$ during training and only predicts the scheduling (elapsed-time) distribution, IPS-EQS preserves strict properness (even under weight clipping) and correctly distinguishes stronger memory models from weaker ones. To guard against propensity-model misspecification, we also train multiple independent propensity models to cross-validate our rankings, verified via Probability Integral Transform (PIT) and Effective Sample Size (ESS) diagnostics.
 
 See [002_Inverse Propensity Scoring Elementary Quantile Score.md](docs/002_Inverse%20Propensity%20Scoring%20Elementary%20Quantile%20Score.md) for the intuitive explanation, mathematical proofs, and propensity-model diagnostic table.
+
+---
+
+## 2026-11-29 — Propensity Model Ensemble (Validation-NLL Linear Density Stacking)
+
+Added density-level **Validation-NLL Linear Mixture Stacking** (`srs-propensity ensemble`) to aggregate multiple independent propensity models (`resmlp_hist`, `mdn`, `lgbm_hist`) into a single unified IPS-EQS leaderboard.
+
+**Why density-level stacking instead of post-hoc score/rank averaging:** Given $`K`$ outcome-blind propensity models $`\hat{f}_i^{(1)}, \dots, \hat{f}_i^{(K)}`$, fitting convex mixture weights $`\alpha^{\star} \in \Delta^{K-1}`$ strictly on the disjoint validation split (`pretrain_500_50_val`) to minimize negative log-likelihood:
+
+$$
+\hat{f}_i^{\mathrm{ens}}(t) = \sum_{m=1}^{K} \alpha_m^{\star} \hat{f}_i^{(m)}(t), \qquad
+w_i^{\mathrm{ens}}(t) = \min\!\left(\frac{\pi(t)}{\hat{f}_i^{\mathrm{ens}}(t)},\; M\right)
+$$
+
+preserves normalization, closed-form CDF/PIT, causality, and strict properness of IPS-EQS under misspecification and clipping, while provably lowering KL divergence ($`D_{\mathrm{KL}}(f^{\star} \| \hat{f}^{\mathrm{ens}}) \le \min_m D_{\mathrm{KL}}(f^{\star} \| \hat{f}^{(m)})`$) and acting as **defensive importance sampling** (weighted harmonic mean of importance weights, suppressing single-model tail blind spots and second-moment variance).
+
+**Empirical verification on 1,000 `eval` users:** All three architectures naturally receive positive stacking weight (`day`: `0.1590 / 0.8073 / 0.0337`, `sec`: `0.2568 / 0.6404 / 0.1027`), strictly beating every single propensity model in out-of-sample NLL (`day`: `2.1365` vs `2.1500`, `sec`: `0.3153` vs `0.3503`) while reducing tail clip rate below every constituent model (`day`: `0.36%`, `sec`: `0.41%`).
+
+See [003_Propensity Model Ensemble.md](docs/003_Propensity%20Model%20Ensemble.md) for the full mathematical proofs, CLI usage, and 1,000-user diagnostic comparison.

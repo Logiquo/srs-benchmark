@@ -21,8 +21,6 @@ configs/propensity/
 └── lgbm/default.toml
 ```
 
-> **Optional dependency for `lgbm_hist`:** install with `uv sync --extra lgbm` (or `pip install lightgbm`).
-
 ---
 
 ## CLI Usage (`srs-propensity`)
@@ -67,6 +65,20 @@ srs-propensity check --config configs/propensity/resmlp/default.toml --mode sec
 srs-propensity check --config configs/propensity/resmlp/default.toml --mode day --compare mdn
 ```
 Exits with code `0` iff all checked gates pass.
+
+### 5. Build a Validation-NLL Stacking Ensemble
+After caching base propensity runs on both the disjoint validation split (`--split val`) and evaluation split (`--split eval`), combine them into a single normalized linear-mixture propensity model (see `docs/003_Propensity Model Ensemble.md`):
+```bash
+srs-propensity ensemble \
+  --members resmlp_hist mdn lgbm_hist \
+  --mode day \
+  --val-split val \
+  --splits eval \
+  --run-name ensemble_stack
+```
+- Fits convex stacking weights $\alpha^\star \in \Delta^{K-1}$ strictly on `--val-split` via parameter-free EM (with optional `--min-weight` defensive floor or `--uniform`).
+- Enforces strict split isolation between `val_split`, every member's `train_user_ids`, and all target `--splits`.
+- Materializes standard cached parquets under `artifacts/propensity/<mode>/<split>/<run_name>/` and saves weights/metadata to `artifacts/propensity/runs/<run_name>/ensemble_<mode>.json`.
 
 ---
 
