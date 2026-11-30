@@ -1,6 +1,6 @@
 # Inverse Propensity Scoring Elementary Quantile Score (IPS-EQS)
 
-This document explains IPS-EQS—an unbiased extension of the Elementary Quantile Score (`000`) that fixes both the `moving_avg` / `echo` exploits and the conservative bias of FLM-EQS (`001`). It is written for readers with a general math and computer science background, without assuming formal training in statistics.
+This document explains IPS-EQS—a strictly proper importance-weighted extension of the Elementary Quantile Score (`000`) that is unbiased for the target evaluation density under exact unclipped propensities, retains strict properness under propensity misspecification and weight clipping, and fixes both the `moving_avg` / `echo` exploits and the conservative bias of FLM-EQS (`001`). It is written for readers with a general math and computer science background, without assuming formal training in statistics.
 
 ---
 
@@ -57,15 +57,20 @@ Why log-uniform instead of linear uniform? As proved in Section 3.1, any strictl
 - A linear uniform distribution on $`(0, 3650]`$ days puts 90% of its mass on intervals $`> 365`$ days and less than 0.8% on $`[1, 30]`$ days, causing extreme tail weights and collapsing ESS because real logs are sparse at multi-year intervals.
 - A log-uniform distribution weights each order of magnitude equally ($`1\text{–}10\text{ d}`$, $`10\text{–}100\text{ d}`$, $`100\text{–}1000\text{ d}`$), matching the exponential interval growth of spaced repetition while dramatically improving ESS and finite-sample stability.
 
-The IPS-EQS per-review score and normalized skill score are simply the weighted versions of `000` (note that any constant rescaling of $`w_i`$, such as per-user self-normalization $`\tilde{w}_i = N w_i / \sum_j w_j`$, cancels out in the skill ratio):
+The IPS-EQS per-review score is simply the weighted version of `000`:
 
 $$
-s_i^{\mathrm{IPS}}(I_i, \rho) = w_i \cdot s_i(I_i, \rho) = w_i \cdot \mathbf{1}[\Delta_i \le I_i(\rho)] \cdot (y_i - \rho),
+s_i^{\mathrm{IPS}}(I_i, \rho) = w_i \cdot s_i(I_i, \rho) = w_i \cdot \mathbf{1}[\Delta_i \le I_i(\rho)] \cdot (y_i - \rho).
 $$
 
+For a single user $`u`$ with $`N_u`$ evaluated reviews and total weight $`W_u = \sum_{i=1}^{N_u} w_{u,i}`$, any constant rescaling of $`w_{u,i}`$ cancels in that user's own skill ratio. Across multiple users ($`U > 1`$), however, the benchmark aggregates via user-level macro-averaging with per-user self-normalized (Hájek) weights $`\tilde{w}_{u,i} = N_u w_{u,i} / W_u`$, yielding per-user means $`\bar{s}_u = \frac{1}{W_u}\sum_{i=1}^{N_u} w_{u,i}\, s_{u,i}(I_{u,i}, \rho)`$ and $`\bar{o}_u = \frac{1}{W_u}\sum_{i=1}^{N_u} w_{u,i}\,(1 - \rho)\, y_{u,i}`$:
+
 $$
-S_{\mathrm{IPS}}@\rho = \frac{\sum_{i=1}^{N} w_i\, s_i(I_i, \rho)}{\sum_{i=1}^{N} w_i\, (1 - \rho)\, y_i}.
+S_{\mathrm{IPS}}@\rho = \frac{\frac{1}{U}\sum_{u=1}^{U} \bar{s}_u}{\frac{1}{U}\sum_{u=1}^{U} \bar{o}_u} = \frac{\sum_{u=1}^{U} \left(\frac{1}{W_u}\sum_{i=1}^{N_u} w_{u,i}\, s_{u,i}(I_{u,i}, \rho)\right)}{\sum_{u=1}^{U} \left(\frac{1}{W_u}\sum_{i=1}^{N_u} w_{u,i}\, (1 - \rho)\, y_{u,i}\right)}.
 $$
+
+> [!NOTE]
+> **Per-user self-normalization does *not* cancel across users ($`U > 1`$):** because $`W_u`$ varies across users, dividing each user by $`W_u`$ intentionally gives every user equal total weight in the cross-user ratio (preventing users with large average IPS weights from dominating the macro-average). This is a Hájek user-macro ratio estimator—distinct from unnormalized Horvitz–Thompson pooling (`normalize_weights=False`), which weights users in proportion to their mean IPS weight $`W_u / N_u`$.
 
 ---
 
@@ -175,7 +180,7 @@ Because every weight $`w_i > 0`$ is positive and independent of $`I_i(\rho)`$ an
 
 ## 4. Why Outcome-Blind Propensity + Clipping + Reasonable PIT & ESS Guarantees Reliable Model Ranking
 
-In practice, no learned propensity model $`\hat{f}_i(t)`$ is 100% identical to $`f_i^{\star}(t)`$, and we cap weights at $`M > 0`$ to control variance. Why can we still trust IPS-EQS to rank memory models accurately and without bias?
+In practice, no learned propensity model $`\hat{f}_i(t)`$ is 100% identical to $`f_i^{\star}(t)`$, and we cap weights at $`M > 0`$ to control variance. Why can we still trust IPS-EQS to preserve the true optimal scheduler and rank memory models reliably?
 
 ### 4.1 Theorem: Outcome-Blind Propensity Models Preserve Strict Properness Even Under Misspecification and Weight Clipping
 
@@ -209,7 +214,7 @@ This has two immediate consequences:
 
 1. **The true interval $`I_i^{\star}(\rho)`$ remains the unique global optimum under both misspecification and clipping:**  
    Because $`q_i(t) > 0`$ everywhere and does not depend on $`Y_i`$, the derivative $`\big(R_i^{\star}(I_i) - \rho\big)\, q_i(I_i)`$ still equals zero if and only if $`I_i = I_i^{\star}(\rho)`$. Neither propensity-model error nor weight clipping $`M`$ can shift the optimal interval toward conservative or aggressive predictions.
-2. **Correct model comparison:**  
+2. **Monotone improvement toward the truth (dominance preservation):**  
    For any two memory models $`A`$ and $`B`$ proposing intervals $`I_i^{(A)}`$ and $`I_i^{(B)}`$:
 
    $$
@@ -217,14 +222,16 @@ This has two immediate consequences:
    = \int_{t_{\min}}^{T_{\max}} \Big(\mathbf{1}[t \le I_i^{(A)}] - \mathbf{1}[t \le I_i^{(B)}]\Big)\big(R_i^{\star}(t) - \rho\big)\, q_i(t)\, dt.
    $$
 
-   Whenever model $`A`$ moves closer to the true $`I_i^{\star}(\rho)`$ than model $`B`$ (i.e., includes times where $`R_i^{\star}(t) > \rho`$ or excludes times where $`R_i^{\star}(t) < \rho`$), the integrand is strictly positive—regardless of the exact shape of $`q_i(t) > 0`$.
+   Whenever model $`A`$ moves strictly closer to the true $`I_i^{\star}(\rho)`$ than model $`B`$ (i.e., includes times where $`R_i^{\star}(t) > \rho`$ or excludes times where $`R_i^{\star}(t) < \rho`$), the integrand is strictly positive—regardless of the exact shape of $`q_i(t) > 0`$.
+
+   *Scope of Theorem 4.1 (strict properness vs. score-level unbiasedness):* Under propensity misspecification ($`\hat{f}_i \ne f_i^{\star}`$) or active weight clipping ($`M < \infty`$), $`q_i(t) \ne \pi(t)`$, so clipped IPS-EQS is **not** score-level unbiased for the ideal $`\pi(t)`$ target—the absolute score level depends on $`M`$ and $`\hat{f}_i`$, and for two imperfect models whose errors fall on different timescales, their relative margin can depend on $`q_i(t)`$. Theorem 4.1 guarantees that the unique global optimum remains $`I_i^{\star}(\rho)`$ (zero conservative/aggressive shift); keeping $`q_i(t) \approx \pi(t)`$ so that imperfect-model comparisons are stable is why PIT calibration, low clip fraction, and multi-propensity cross-checking in Section 4.2 are essential.
 
 > [!IMPORTANT]
 > **Why outcome leakage would break this:** If a propensity model accidentally saw $`y_i`$ (or correlated future outcomes), its weights $`w_i`$ would differ for $`Y_i = 1`$ vs. $`Y_i = 0`$, turning $`R_i^{\star}(t)`$ into a distorted curve $`\tilde{R}_i(t) \ne R_i^{\star}(t)`$ and corrupting model rankings.
 
 ### 4.2 Why PIT + ESS + Multiple Propensity Models Close the Statistical Loop
 
-Theoretical unbiasedness in expectation is necessary, but in a finite dataset of $`N`$ reviews we also need statistical reliability:
+Strict properness in expectation is necessary, but in a finite dataset of $`N`$ reviews we also need $`q_i(t)`$ to stay close to $`\pi(t)`$ and finite-sample variance to stay controlled:
 
 1. **Reasonable PIT ($`u_i \approx \mathrm{Uniform}[0, 1]`$):**  
    Guarantees $`\hat{f}_i(t) \approx f_i^{\star}(t)`$, so the effective evaluation density $`q_i(t)`$ stays close to our intended log-uniform target $`\pi(t)`$—preventing any time region from being silently ignored or over-amplified.
