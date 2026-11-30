@@ -28,7 +28,6 @@ class BenchmarkConfig:
     )
 
     workers: int = 8
-    device: str = "cpu"
     overwrite: bool = False
 
     bootstrap_samples: int = 1000
@@ -82,7 +81,6 @@ def load_config(path: str | Path = "configs/benchmark.toml") -> BenchmarkConfig:
         max_interval_days=int(ev.get("max_interval_days", 3650)),
         stages=stages,
         workers=int(runner.get("workers", 8)),
-        device=str(runner.get("device", "cpu")),
         overwrite=bool(runner.get("overwrite", False)),
         bootstrap_samples=int(stats.get("bootstrap_samples", 1000)),
         confidence_level=float(stats.get("confidence_level", 0.95)),

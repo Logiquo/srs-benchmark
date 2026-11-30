@@ -19,10 +19,18 @@ from training.base import UserExtractor
 SCHEMA_VERSION = "v3_compact"
 
 
-def split_fingerprint(user_ids: Sequence[int], *, mode: Mode, processed_dir: Path | None = None) -> str:
+def split_fingerprint(
+    user_ids: Sequence[int],
+    *,
+    mode: Mode,
+    processed_dir: Path | None = None,
+    data_dir: Path | None = None,
+) -> str:
     """Deterministic hash of deduplicated user IDs, mode, schema version, and input mtimes."""
     unique_ids = sorted(set(user_ids))
     parts = [SCHEMA_VERSION, mode]
+    if data_dir is not None:
+        parts.append(str(data_dir.resolve()))
     if processed_dir is not None:
         parts.append(str(processed_dir.resolve()))
         for uid in unique_ids:
@@ -41,8 +49,9 @@ def cache_path_for(
     *,
     mode: Mode,
     processed_dir: Path | None = None,
+    data_dir: Path | None = None,
 ) -> Path:
-    fp = split_fingerprint(user_ids, mode=mode, processed_dir=processed_dir)
+    fp = split_fingerprint(user_ids, mode=mode, processed_dir=processed_dir, data_dir=data_dir)
     return litdata_dir / f"{feature_schema}__{mode}__{SCHEMA_VERSION}__{fp}"
 
 
@@ -86,7 +95,19 @@ def ensure_litdata_cache(
 ) -> Path:
     """Convert processed per-user parquets into a compact cached LitData dataset if missing or incomplete."""
     unique_ids = list(dict.fromkeys(user_ids))
-    out_dir = cache_path_for(litdata_dir, feature_schema, unique_ids, mode=mode, processed_dir=processed_dir)
+    # Materialize any missing processed parquets before fingerprinting so a cold
+    # processed_dir produces the same mtime-based fingerprint on runs #1 and #2.
+    for uid in unique_ids:
+        if not (processed_dir / f"user_{uid}.parquet").exists():
+            load_user_data(data_dir, uid, processed_dir=processed_dir)
+    out_dir = cache_path_for(
+        litdata_dir,
+        feature_schema,
+        unique_ids,
+        mode=mode,
+        processed_dir=processed_dir,
+        data_dir=data_dir,
+    )
     if _cache_is_complete(out_dir, len(unique_ids)):
         return out_dir
     if out_dir.exists():

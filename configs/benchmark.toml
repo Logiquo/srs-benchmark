@@ -14,7 +14,7 @@ primary_dr = 90
 # Maximum valid elapsed interval (days) included in evaluation
 max_interval_days = 3650
 
-# Post-hoc lifecycle stages by cumulative review count (inclusive start, exclusive end; null = inf)
+# Post-hoc lifecycle stages by cumulative review count (inclusive start, exclusive end; -1 = unbounded)
 [evaluation.stages]
 all = [0, -1]
 early = [0, 500]
@@ -23,7 +23,6 @@ late = [5000, -1]
 
 [runner]
 workers = 8
-device = "cpu"
 overwrite = false
 
 [stats]

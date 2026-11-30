@@ -87,7 +87,7 @@ def _build_streaming_loader(
     return ld.StreamingDataLoader(ds, **kwargs)
 
 
-def run_training(cfg: TrainingRunConfig) -> Path:
+def run_training(cfg: TrainingRunConfig, *, resume: bool = True) -> Path:
     """Unified training entry point: processed data -> LitData cache -> Lightning -> weights + meta."""
     import lightning as L
     from lightning.pytorch.callbacks import ModelCheckpoint
@@ -186,7 +186,27 @@ def run_training(cfg: TrainingRunConfig) -> Path:
         log_every_n_steps=int(hp.get("log_every_n_steps", 10)),
     )
     last_ckpt = run_dir / "checkpoints" / "last.ckpt"
-    resume_ckpt = str(last_ckpt) if last_ckpt.exists() else None
+    fp_path = run_dir / "run_fingerprint.json"
+    current_fp = {
+        "algo_name": spec.name,
+        "family": spec.family,
+        "feature_schema": spec.feature_schema,
+        "mode": spec.mode,
+        "hyperparams": hp,
+        "train_user_ids": list(cfg.train_user_ids),
+        "val_user_ids": list(cfg.val_user_ids),
+    }
+    resume_ckpt: str | None = None
+    if resume and last_ckpt.exists():
+        if fp_path.exists():
+            saved_fp = json.loads(fp_path.read_text(encoding="utf-8"))
+            if saved_fp != current_fp:
+                raise RuntimeError(
+                    f"Existing checkpoint {last_ckpt} does not match current training config/splits. "
+                    "Pass --no-resume to start fresh or choose a new run_name."
+                )
+        resume_ckpt = str(last_ckpt)
+    fp_path.write_text(json.dumps(current_fp, indent=2, sort_keys=True), encoding="utf-8")
     trainer.fit(module, train_dataloaders=train_loader, val_dataloaders=val_loader, ckpt_path=resume_ckpt)
 
     weights_path = run_dir / "weights.pt"

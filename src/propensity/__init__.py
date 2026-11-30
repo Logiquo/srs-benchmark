@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from propensity.base import BaseLoggingPolicy, PropensityOutput, PropensityRunConfig, PropensitySpec
-from propensity.bins import DayBinSpec, SecLogBinSpec, target_log_uniform_density
+from propensity.bins import SecLogBinSpec, target_log_uniform_density
 from propensity.config import load_propensity_config
 from propensity.ensemble import combine_propensity_arrays, fit_stacking_weights, run_ensemble
 from propensity.registry import (
@@ -14,7 +14,6 @@ from propensity.registry import (
 
 __all__ = [
     "BaseLoggingPolicy",
-    "DayBinSpec",
     "PropensityOutput",
     "PropensityRunConfig",
     "PropensitySpec",

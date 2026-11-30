@@ -4,8 +4,6 @@ from math import exp, lgamma, log, log1p
 
 import numpy as np
 from numba import njit
-from scipy.optimize import root_scalar
-from scipy.special import betaln, logsumexp
 
 from algorithm.base import PredictionOutput
 from algorithm.registry import register_scheduler
@@ -220,60 +218,6 @@ def _predict_user_nb(
         half_lives[c] = half_life * scale_t
 
     return review_idx, p_recall, intervals
-
-
-def predict_recall(model: EbisuModel, elapsed: float) -> float:
-    """Return the mean recall probability at the given elapsed time in days."""
-    alpha, beta, half_life = model
-    return exp(betaln(alpha + elapsed / half_life, beta) - betaln(alpha, beta))
-
-
-def update_recall(
-    model: EbisuModel, success: bool, elapsed: float, *, rebalance: bool = True
-) -> EbisuModel:
-    """Match the first two moments of the posterior after one Bernoulli review."""
-    alpha, beta, half_life = model
-    delta = elapsed / half_life
-
-    def log_moment(power: float) -> float:
-        shifted = betaln(alpha + delta + power, beta)
-        if success:
-            return float(shifted)
-        # A failure multiplies the prior density by 1 - p**delta.
-        return float(logsumexp([betaln(alpha + power, beta), shifted], b=[1, -1]))
-
-    log_normalizer = log_moment(0.0)
-    scale = 1.0
-    if rebalance:
-
-        def residual(power: float) -> float:
-            return log_moment(power) - log_normalizer - LOG_HALF
-
-        upper = 2.0
-        while residual(upper) > 0.0:
-            upper *= 2.0
-        scale = float(root_scalar(residual, bracket=(0.0, upper), xtol=1e-14).root)
-
-    mean = exp(log_moment(scale) - log_normalizer)
-    second_moment = exp(log_moment(2 * scale) - log_normalizer)
-    variance = second_moment - mean * mean
-    concentration = mean * (1 - mean) / variance - 1
-    return mean * concentration, (1 - mean) * concentration, half_life * scale
-
-
-def recall_interval(model: EbisuModel, target: float) -> float:
-    """Invert the mean recall curve within the benchmark's interval bounds."""
-    alpha, beta, half_life = model
-    log_normalizer = betaln(alpha, beta) + log(target)
-
-    def residual(elapsed: float) -> float:
-        return float(betaln(alpha + elapsed / half_life, beta) - log_normalizer)
-
-    if residual(MIN_INTERVAL) <= 0.0:
-        return MIN_INTERVAL
-    if residual(MAX_INTERVAL) >= 0.0:
-        return MAX_INTERVAL
-    return float(root_scalar(residual, bracket=(MIN_INTERVAL, MAX_INTERVAL)).root)
 
 
 @register_scheduler("ebisu_v2")

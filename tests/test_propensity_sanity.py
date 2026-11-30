@@ -188,3 +188,13 @@ def test_ips_scheduling_metric_interface() -> None:
     assert "80" in agg and "90" in agg
     assert np.isfinite(agg["90"]["skill"])
     assert 0.0 < agg["90"]["ess_median"] <= 1.0
+
+
+def test_gate5_fails_closed_when_cdf_missing():
+    from propensity.sanity import check_gate5_calibration_and_ess
+
+    dt = np.array([1.0, 2.0, 5.0, 10.0, 20.0])
+    lp = np.log(np.array([0.3, 0.25, 0.2, 0.15, 0.1]))
+    res = check_gate5_calibration_and_ess([lp], [dt], [None], [None], mode="day")
+    assert not res.passed
+    assert not res.details["pit_ok"]

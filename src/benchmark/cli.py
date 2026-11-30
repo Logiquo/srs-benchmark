@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         stats = prep.process_all(
             user_ids=uids,
             workers=args.workers if args.workers is not None else cfg.workers,
-            overwrite=args.overwrite,
+            overwrite=args.overwrite or cfg.overwrite,
         )
         print(json.dumps(stats, indent=2))
         return 0

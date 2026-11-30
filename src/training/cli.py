@@ -18,6 +18,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="Path to TOML training config specifying algo, splits, and hyperparams",
     )
+    parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        help="Start fresh instead of resuming from checkpoints/last.ckpt",
+    )
     args = parser.parse_args(argv)
 
     if args.list:
@@ -29,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--config is required unless --list is set.")
 
     cfg = load_training_config(args.config)
-    weights = run_training(cfg)
+    weights = run_training(cfg, resume=not args.no_resume)
     print(f"Saved trained weights to {weights}")
     return 0
 

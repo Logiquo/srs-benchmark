@@ -233,8 +233,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <span class="label">Sort by</span>
           <select id="sortSelect">
             <option value="log_loss">LogLoss ↓</option>
-            <option value="scheduling_90">Scheduling@90% ↑</option>
-            <option value="scheduling_80">Scheduling@80% ↑</option>
+            <option value="scheduling_primary" id="optPrimaryDr">Scheduling@90% ↑</option>
+            <option value="scheduling_secondary" id="optSecondaryDr">Scheduling@80% ↑</option>
             <option value="auc">AUC ↑</option>
             <option value="name">Algorithm (A–Z)</option>
           </select>
@@ -245,8 +245,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <thead>
             <tr>
               <th data-key="name">Algorithm</th>
-              <th data-key="scheduling_90">Scheduling@90% ↑</th>
-              <th data-key="scheduling_80">Scheduling@80% ↑</th>
+              <th data-key="scheduling_primary" id="thPrimaryDr">Scheduling@90% ↑</th>
+              <th data-key="scheduling_secondary" id="thSecondaryDr">Scheduling@80% ↑</th>
               <th data-key="log_loss">LogLoss ↓</th>
               <th data-key="auc">AUC ↑</th>
               <th data-key="n">Users</th>
@@ -298,7 +298,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function currentSummary() { return DATA[currentMode]; }
     function stageData() { return currentSummary().stages[currentStage] || {}; }
-    function primaryDr() { return String(currentSummary().meta.primary_dr); }
+    function primaryDr() {
+      const meta = currentSummary().meta;
+      const drs = (meta.target_drs || []).map(String);
+      const p = String(meta.primary_dr ?? 90);
+      return drs.includes(p) ? p : (drs[0] || p);
+    }
+    function secondaryDr() {
+      const meta = currentSummary().meta;
+      const drs = (meta.target_drs || []).map(String);
+      const p = primaryDr();
+      if (drs.includes("80") && p !== "80") return "80";
+      return drs.find(d => d !== p) || p;
+    }
 
     function populateStages() {
       const sel = document.getElementById("stageSelect");
@@ -327,12 +339,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function getRows() {
       const st = stageData();
+      const pDr = primaryDr();
+      const sDr = secondaryDr();
       return Object.keys(st)
         .filter(a => selected.has(a))
         .map(algo => {
           const d = st[algo];
-          const dr90 = d.scheduling["90"];
-          const dr80 = d.scheduling["80"];
+          const drP = d.scheduling?.[pDr];
+          const drS = d.scheduling?.[sDr];
           const nUsers = Math.max(
             0,
             d.log_loss?.n ?? 0,
@@ -341,10 +355,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           );
           return {
             name: algo,
-            scheduling_90: dr90.skill,
-            scheduling_90_ci: (dr90.ci_high - dr90.ci_low) / 2,
-            scheduling_80: dr80.skill,
-            scheduling_80_ci: (dr80.ci_high - dr80.ci_low) / 2,
+            scheduling_primary: drP?.skill ?? null,
+            scheduling_primary_ci: drP ? (drP.ci_high - drP.ci_low) / 2 : null,
+            scheduling_secondary: drS?.skill ?? null,
+            scheduling_secondary_ci: drS ? (drS.ci_high - drS.ci_low) / 2 : null,
             log_loss: d.log_loss.mean,
             log_loss_ci: (d.log_loss.ci_high - d.log_loss.ci_low) / 2,
             auc: d.auc.mean,
@@ -366,8 +380,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const zero = isDark ? "#64748b" : "#94a3b8";
 
       const sorted = [...rows]
-        .filter(r => drs.some(dr => r.raw.scheduling[String(dr)].skill != null))
-        .sort((a, b) => (b.scheduling_90 ?? -Infinity) - (a.scheduling_90 ?? -Infinity));
+        .filter(r => drs.some(dr => r.raw.scheduling[String(dr)]?.skill != null))
+        .sort((a, b) => (b.scheduling_primary ?? -Infinity) - (a.scheduling_primary ?? -Infinity));
       const traces = sorted.map(r => {
         const ys = drs.map(dr => r.raw.scheduling[String(dr)].skill);
         const ci = drs.map(dr => {
@@ -426,8 +440,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return sortAsc ? av - bv : bv - av;
       });
       const finite = (key) => rows.map(r => numVal(r[key])).filter(v => v !== null);
-      const best90 = Math.max(...finite("scheduling_90"));
-      const best80 = Math.max(...finite("scheduling_80"));
+      const bestP = Math.max(...finite("scheduling_primary"));
+      const bestS = Math.max(...finite("scheduling_secondary"));
       const bestLl = Math.min(...finite("log_loss"));
       const bestAuc = Math.max(...finite("auc"));
       const fmt = (v, ci, signed) => {
@@ -440,8 +454,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       tbody.innerHTML = sorted.map(r => `
         <tr>
           <td><span class="dot" style="background:${colorMap[r.name]};margin-right:7px;"></span><code>${r.name}</code></td>
-          <td class="${r.scheduling_90 === best90 ? "best" : ""}">${fmt(r.scheduling_90, r.scheduling_90_ci, true)}</td>
-          <td class="${r.scheduling_80 === best80 ? "best" : ""}">${fmt(r.scheduling_80, r.scheduling_80_ci, true)}</td>
+          <td class="${r.scheduling_primary === bestP ? "best" : ""}">${fmt(r.scheduling_primary, r.scheduling_primary_ci, true)}</td>
+          <td class="${r.scheduling_secondary === bestS ? "best" : ""}">${fmt(r.scheduling_secondary, r.scheduling_secondary_ci, true)}</td>
           <td class="${r.log_loss === bestLl ? "best" : ""}">${fmt(r.log_loss, r.log_loss_ci, false)}</td>
           <td class="${r.auc === bestAuc ? "best" : ""}">${fmt(r.auc, r.auc_ci, false)}</td>
           <td>${r.n}</td>
@@ -455,6 +469,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function renderAll() {
       const meta = currentSummary().meta;
+      const pDr = primaryDr();
+      const sDr = secondaryDr();
+      document.getElementById("optPrimaryDr").textContent = `Scheduling@${pDr}% ↑`;
+      document.getElementById("optSecondaryDr").textContent = `Scheduling@${sDr}% ↑`;
+      document.getElementById("thPrimaryDr").textContent = `Scheduling@${pDr}% ↑`;
+      document.getElementById("thSecondaryDr").textContent = `Scheduling@${sDr}% ↑`;
       document.getElementById("metaSubtitle").textContent =
         `Split: ${meta.split} · Mode: ${currentMode} · ${meta.n_users_evaluated} users · ${meta.total_test_reviews.toLocaleString()} evaluated reviews · propensity=${meta.propensity}`;
       renderModelBar();
@@ -497,7 +517,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const key = th.dataset.key;
         if (sortKey === key) sortAsc = !sortAsc;
         else { sortKey = key; sortAsc = (key === "log_loss" || key === "name"); }
-        document.getElementById("sortSelect").value = ["log_loss", "scheduling_90", "scheduling_80", "auc", "name"].includes(sortKey) ? sortKey : "log_loss";
+        document.getElementById("sortSelect").value = ["log_loss", "scheduling_primary", "scheduling_secondary", "auc", "name"].includes(sortKey) ? sortKey : "log_loss";
         renderTable(getRows());
       };
     });
@@ -507,7 +527,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     document.getElementById("btnNonFsrs").onclick = () => { selected = new Set(Object.keys(stageData()).filter(a => !a.startsWith("fsrs_"))); renderAll(); };
     document.getElementById("btnTop10").onclick = () => {
       const st = stageData();
-      const top = Object.keys(st).sort((a, b) => st[a].log_loss.mean - st[b].log_loss.mean).slice(0, 10);
+      const top = Object.keys(st)
+        .sort((a, b) => (st[a].log_loss.mean ?? Infinity) - (st[b].log_loss.mean ?? Infinity))
+        .slice(0, 10);
       selected = new Set(top);
       renderAll();
     };
@@ -549,13 +571,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate interactive results webpage at resources/index.html")
     parser.add_argument("--dev", action="store_true", help="Use dev split instead of eval split")
     parser.add_argument("--propensity", required=True, help="Propensity run name (e.g. mdn, resmlp_hist)")
+    parser.add_argument("--results-dir", type=Path, default=ROOT / "artifacts" / "results")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
     split = "dev" if args.dev else "eval"
     summaries: dict[str, dict[str, Any]] = {}
     for mode in ("day", "sec"):
-        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_{args.propensity}.json"
+        summary_path = args.results_dir / mode / split / f"summary_{args.propensity}.json"
         if summary_path.exists():
             summaries[mode] = json.loads(summary_path.read_text(encoding="utf-8"))
         else:

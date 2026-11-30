@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -28,6 +29,19 @@ from propensity.sanity import (
     check_gate5_calibration_and_ess,
     check_gate6_cross_propensity_agreement,
 )
+
+
+def _weights_fingerprint(weights_path: Path, *, model_name: str, mode: Mode, max_interval_days: int) -> dict[str, Any]:
+    h = hashlib.sha256()
+    with weights_path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return {
+        "weights_sha256": h.hexdigest(),
+        "model": model_name,
+        "mode": mode,
+        "max_interval_days": int(max_interval_days),
+    }
 
 
 def _git_commit_or_unknown() -> str:
@@ -204,21 +218,46 @@ def run_infer(
     uids = cfg.eval_user_ids if user_ids is None else user_ids
 
     out_dir = propensity_cache_dir(cfg.out_dir, mode, split_name, run_name)
-    if overwrite:
+    fp_file = out_dir / ".weights_fingerprint.json"
+    expected_fp = _weights_fingerprint(
+        weights_path,
+        model_name=cfg.model_name,
+        mode=mode,
+        max_interval_days=cfg.max_interval_days,
+    )
+    weights_mtime_ns = weights_path.stat().st_mtime_ns
+
+    # Invalidate cache automatically if weights or inference config changed since cache creation.
+    cache_stale = False
+    if out_dir.exists() and not overwrite and fp_file.exists():
+        try:
+            saved_fp = json.loads(fp_file.read_text(encoding="utf-8"))
+            if saved_fp != expected_fp:
+                cache_stale = True
+        except (OSError, ValueError):
+            cache_stale = True
+
+    effective_overwrite = overwrite or cache_stale
+    if effective_overwrite:
         if user_ids is None:
             if out_dir.exists():
                 shutil.rmtree(out_dir)
         else:
             for uid in uids:
                 (out_dir / f"user_{uid}.parquet").unlink(missing_ok=True)
+            fp_file.unlink(missing_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     todo_uids: list[int] = []
     cached = 0
     for uid in uids:
         out_file = out_dir / f"user_{uid}.parquet"
-        if out_file.exists() and not overwrite:
-            cached += 1
+        if out_file.exists() and not effective_overwrite:
+            # For legacy caches without a fingerprint file, fall back to mtime comparison.
+            if not fp_file.exists() and out_file.stat().st_mtime_ns < weights_mtime_ns:
+                todo_uids.append(uid)
+            else:
+                cached += 1
         else:
             todo_uids.append(uid)
 
@@ -258,6 +297,8 @@ def run_infer(
                         continue
                     _write_propensity_parquet(out_dir, uid, pred)
                     done += 1
+
+    fp_file.write_text(json.dumps(expected_fp, indent=2), encoding="utf-8")
 
     return {
         "model": cfg.model_name,
@@ -366,18 +407,39 @@ def run_check(
         if f_a.exists() and f_b.exists():
             sa = json.loads(f_a.read_text(encoding="utf-8"))
             sb = json.loads(f_b.read_text(encoding="utf-8"))
-            dr_key = str(primary_dr)
-            scores_a = {
-                algo: vals["scheduling"][dr_key]["skill"]
-                for algo, vals in sa["stages"]["all"].items()
-                if "scheduling" in vals and dr_key in vals["scheduling"]
-            }
-            scores_b = {
-                algo: vals["scheduling"][dr_key]["skill"]
-                for algo, vals in sb["stages"]["all"].items()
-                if "scheduling" in vals and dr_key in vals["scheduling"]
-            }
-            results.append(check_gate6_cross_propensity_agreement(scores_a, scores_b))
+            meta_a = sa.get("meta", {})
+            meta_b = sb.get("meta", {})
+            meta_errors: list[str] = []
+            for label, meta, expected_prop in ((run_name, meta_a, run_name), (compare_run, meta_b, compare_run)):
+                if meta.get("mode") != mode:
+                    meta_errors.append(f"{label}: meta.mode={meta.get('mode')!r} != {mode!r}")
+                if meta.get("split") != split_name:
+                    meta_errors.append(f"{label}: meta.split={meta.get('split')!r} != {split_name!r}")
+                if meta.get("propensity") is not None and meta.get("propensity") != expected_prop:
+                    meta_errors.append(
+                        f"{label}: meta.propensity={meta.get('propensity')!r} != {expected_prop!r}"
+                    )
+            if meta_errors:
+                results.append(
+                    GateResult(
+                        gate="gate6_cross_propensity_agreement",
+                        passed=False,
+                        details={"error": "Summary metadata mismatch: " + "; ".join(meta_errors)},
+                    )
+                )
+            else:
+                dr_key = str(primary_dr)
+                scores_a = {
+                    algo: vals["scheduling"][dr_key]["skill"]
+                    for algo, vals in sa["stages"]["all"].items()
+                    if "scheduling" in vals and dr_key in vals["scheduling"]
+                }
+                scores_b = {
+                    algo: vals["scheduling"][dr_key]["skill"]
+                    for algo, vals in sb["stages"]["all"].items()
+                    if "scheduling" in vals and dr_key in vals["scheduling"]
+                }
+                results.append(check_gate6_cross_propensity_agreement(scores_a, scores_b))
         else:
             results.append(
                 GateResult(

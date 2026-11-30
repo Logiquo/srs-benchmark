@@ -58,7 +58,15 @@ def _load_aligned(
     if not pred_file.exists():
         return None
     cols = ["review_idx", "p_recall", *(f"I_{dr}" for dr in target_drs)]
-    table = pq.read_table(pred_file, columns=cols)
+    try:
+        table = pq.read_table(pred_file, columns=cols)
+    except pa.ArrowInvalid as exc:
+        available = set(pq.read_schema(pred_file).names)
+        missing_cols = [c for c in cols if c not in available]
+        raise ValueError(
+            f"Prediction file {pred_file} is missing required columns {missing_cols} "
+            f"for target_drs={list(target_drs)}; re-run inference with matching target_drs."
+        ) from exc
     ridx = table.column("review_idx").to_numpy(zero_copy_only=False)
     if len(ridx) == 0:
         return None

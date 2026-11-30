@@ -14,7 +14,6 @@ dependencies = [
     "pandas>=2.2",
     "pyarrow>=15.0",
     "scipy>=1.14",
-    "scikit-learn>=1.5",
     "matplotlib>=3.9",
     "tqdm>=4.66",
     "lightgbm>=4.0",
@@ -57,9 +56,6 @@ conflicts = [
 torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cu126" },
-    { index = "pytorch-rocm64", extra = "rocm", marker = "sys_platform == 'linux'" },
-]
-torchvision = [
     { index = "pytorch-rocm64", extra = "rocm", marker = "sys_platform == 'linux'" },
 ]
 pytorch-triton-rocm = [

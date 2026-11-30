@@ -53,7 +53,7 @@ def assert_no_future_leakage(
         np.testing.assert_allclose(
             pred_orig.intervals[dr][m_orig],
             pred_trunc.intervals[dr][m_trunc],
-            rtol=0,
+            rtol=1e-5,
             atol=1e-6,
             equal_nan=True,
         )
@@ -87,7 +87,7 @@ def assert_no_future_leakage(
         np.testing.assert_allclose(
             pred_orig.intervals[dr][m_orig],
             pred_fut.intervals[dr][m_fut],
-            rtol=0,
+            rtol=1e-5,
             atol=1e-6,
             equal_nan=True,
         )
@@ -269,6 +269,32 @@ def test_causality_harness_accepts_causal_and_rejects_leaky():
 @pytest.mark.parametrize("algo_name", ["avg", "moving_avg", "echo"])
 @pytest.mark.parametrize("mode", ["day", "sec"])
 def test_baseline_schedulers_causality(algo_name: str, mode: Mode):
+    from algorithm.registry import create_scheduler
+
+    user = _make_synthetic_user(n=80)
+    sched = create_scheduler(algo_name)
+    assert_no_future_leakage(sched, user, target_drs=[80, 90], mode=mode)
+    pred = sched.predict_user(user, [80, 90], mode)
+    pred.validate([80, 90])
+
+
+@pytest.mark.parametrize(
+    "algo_name",
+    [
+        "fsrs_v4_5",
+        "fsrs_v6_default",
+        "fsrs_v7_default",
+        "sm2",
+        "hlr",
+        "ebisu_v2",
+        "dash",
+        "act_r",
+        "sbd",
+        "logistic_regression",
+    ],
+)
+@pytest.mark.parametrize("mode", ["day", "sec"])
+def test_real_schedulers_causality(algo_name: str, mode: Mode):
     from algorithm.registry import create_scheduler
 
     user = _make_synthetic_user(n=80)

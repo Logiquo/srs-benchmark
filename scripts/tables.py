@@ -52,8 +52,28 @@ def format_leaderboard_markdown(
         ),
     )
 
-    best_s90 = max(_finite([stage_data[a]["scheduling"]["90"]["skill"] for a in algos]), default=float("nan"))
-    best_s80 = max(_finite([stage_data[a]["scheduling"]["80"]["skill"] for a in algos]), default=float("nan"))
+    sample_sched = stage_data[algos[0]].get("scheduling", {})
+    avail_drs = [str(d) for d in meta.get("target_drs", []) if str(d) in sample_sched] or list(sample_sched.keys())
+    primary_dr = str(meta.get("primary_dr", 90))
+    if primary_dr not in sample_sched and avail_drs:
+        primary_dr = avail_drs[0]
+    secondary_dr: str | None = None
+    if "80" in sample_sched and "80" != primary_dr:
+        secondary_dr = "80"
+    else:
+        for dr_k in avail_drs:
+            if dr_k != primary_dr:
+                secondary_dr = dr_k
+                break
+    shown_drs = [dr_k for dr_k in (primary_dr, secondary_dr) if dr_k is not None and dr_k in sample_sched]
+
+    best_sched = {
+        dr_k: max(
+            _finite([stage_data[a]["scheduling"][dr_k]["skill"] for a in algos if dr_k in stage_data[a]["scheduling"]]),
+            default=float("nan"),
+        )
+        for dr_k in shown_drs
+    }
     best_ll = min(_finite([stage_data[a]["log_loss"]["mean"] for a in algos]), default=float("nan"))
     best_auc = max(_finite([stage_data[a]["auc"]["mean"] for a in algos]), default=float("nan"))
 
@@ -73,32 +93,33 @@ def format_leaderboard_markdown(
         f"propensity=`{propensity}`, stage=`{stage}`). Sorted by LogLoss ↓.*\n"
     )
 
+    sched_headers = " | ".join(f"Scheduling@{dr_k}% ↑" for dr_k in shown_drs)
+    sched_align = " | ".join(":---:" for _ in shown_drs)
     lines = [
         caption,
-        "| Algorithm | Scheduling@90% ↑ | Scheduling@80% ↑ | LogLoss ↓ | AUC ↑ | Users |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: |",
+        f"| Algorithm | {sched_headers} | LogLoss ↓ | AUC ↑ | Users |",
+        f"| :--- | {sched_align} | :---: | :---: | :---: |",
     ]
     for algo in algos:
         d = stage_data[algo]
-        dr90 = d["scheduling"]["90"]
-        dr80 = d["scheduling"]["80"]
         ll = d["log_loss"]
         auc = d["auc"]
 
-        s90_str = fmt_ci(
-            dr90["skill"],
-            dr90["ci_low"],
-            dr90["ci_high"],
-            best=abs(dr90["skill"] - best_s90) < 1e-12,
-            signed=True,
-        )
-        s80_str = fmt_ci(
-            dr80["skill"],
-            dr80["ci_low"],
-            dr80["ci_high"],
-            best=abs(dr80["skill"] - best_s80) < 1e-12,
-            signed=True,
-        )
+        sched_cells: list[str] = []
+        for dr_k in shown_drs:
+            dr_d = d["scheduling"].get(dr_k)
+            if dr_d is None:
+                sched_cells.append("—")
+            else:
+                sched_cells.append(
+                    fmt_ci(
+                        dr_d["skill"],
+                        dr_d["ci_low"],
+                        dr_d["ci_high"],
+                        best=abs(dr_d["skill"] - best_sched[dr_k]) < 1e-12,
+                        signed=True,
+                    )
+                )
         ll_str = fmt_ci(
             ll["mean"], ll["ci_low"], ll["ci_high"], best=abs(ll["mean"] - best_ll) < 1e-12
         )
@@ -114,8 +135,9 @@ def format_leaderboard_markdown(
             default=0,
         )
         display_algo = truncate_algo_name(algo, max_name_len)
+        sched_row = " | ".join(sched_cells)
         lines.append(
-            f"| `{display_algo}` | {s90_str} | {s80_str} | {ll_str} | {auc_str} | {n_users_algo} |"
+            f"| `{display_algo}` | {sched_row} | {ll_str} | {auc_str} | {n_users_algo} |"
         )
     return "\n".join(lines)
 
@@ -136,6 +158,7 @@ def main() -> int:
     parser.add_argument("--dev", action="store_true", help="Use dev split instead of eval split")
     parser.add_argument("--propensity", required=True, help="Propensity run name (e.g. mdn, resmlp_hist)")
     parser.add_argument("--stage", default="all", help="Lifecycle stage (all, early, mid, late)")
+    parser.add_argument("--results-dir", type=Path, default=ROOT / "artifacts" / "results")
     parser.add_argument("--readme", type=Path, default=README_PATH)
     args = parser.parse_args()
 
@@ -144,7 +167,7 @@ def main() -> int:
     updated_modes: list[str] = []
 
     for mode, (start_m, end_m) in MARKERS.items():
-        summary_path = ROOT / "artifacts" / "results" / mode / split / f"summary_{args.propensity}.json"
+        summary_path = args.results_dir / mode / split / f"summary_{args.propensity}.json"
         if not summary_path.exists():
             print(f"[skip] Missing {summary_path}")
             continue

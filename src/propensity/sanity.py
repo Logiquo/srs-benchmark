@@ -286,8 +286,10 @@ def check_gate5_calibration_and_ess(
     mode: Mode = "day",
     clip_max: float = 20.0,
     min_ess: float = 0.01,
+    # Upper cap guards against degenerate/log-uniform-collapsed models (which yield ESS ≈ 1.0).
     max_ess: float = 0.65,
     max_pit_mae: float = 0.035,
+    require_pit: bool = True,
     seed: int = 42,
 ) -> GateResult:
     """Gate 5: Out-of-sample NLL vs marginal baseline, PIT uniformity, and healthy ESS bounds."""
@@ -340,7 +342,7 @@ def check_gate5_calibration_and_ess(
 
     nll_ok = nll < marginal_nll
     ess_ok = min_ess <= median_ess <= max_ess
-    pit_ok = np.isnan(pit_mae) or pit_mae <= max_pit_mae
+    pit_ok = (not require_pit and np.isnan(pit_mae)) or (np.isfinite(pit_mae) and pit_mae <= max_pit_mae)
     passed = bool(nll_ok and ess_ok and pit_ok)
     return GateResult(
         gate="gate5_calibration_and_ess",
