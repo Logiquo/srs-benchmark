@@ -103,23 +103,23 @@ While the original benchmark focused primarily on next-review recall probability
 
 Every scheduler is evaluated on three complementary metrics across all users (user-level macro-averaged with 95% bootstrap confidence intervals):
 
-### 1. Scheduling Efficiency (Future-Lapse Monotonicity Elementary Quantile Score)
+### 1. Scheduling Efficiency (Inverse Propensity Scoring Elementary Quantile Score, IPS-EQS)
 
-**What it measures:** How accurately a scheduler places the next review interval $I_i$ as close as possible to—yet strictly before—a card's latent forgetting time $T_i^*$ at a target Desired Retention $\mathrm{DR} = 1 - \tau$ (evaluated across $\mathrm{DR} \in \{70\%, 80\%, 85\%, 88\%, 90\%, 92\%, 94\%, 96\%\}$, with primary $\mathrm{DR} = 90\%$). Unlike Log Loss or AUC, this metric directly evaluates **interval extrapolation and scheduling calibration**, penalizing both overly conservative intervals and over-optimistic interval explosions (e.g., models whose forgetting curves never decay to $0$ or that lack scheduling penalties).
+**What it measures:** How accurately a scheduler places the next review interval $I_i$ at a target Desired Retention $\mathrm{DR} = 1 - \tau$ (evaluated across $\mathrm{DR} \in \{70\%, 80\%, 85\%, 88\%, 90\%, 92\%, 94\%, 96\%\}$, with primary $\mathrm{DR} = 90\%$). Unlike Log Loss or AUC, this metric directly evaluates **interval extrapolation and scheduling calibration**, penalizing both overly conservative intervals and over-optimistic interval explosions.
 
-**Mathematical formulation:** Let $\Delta_i$ be the actual elapsed time before review $i$ and $Y_i \in \{0, 1\}$ be the observed recall outcome ($Y_i = 1$ for rating $> 1$, $Y_i = 0$ for a lapse). Under the **Elementary Quantile Score** (Ehm et al., 2016) for quantile level $\tau = 1 - \mathrm{DR}$, whenever the logged review occurred on or before the scheduler's proposed interval ($\Delta_i \le I_i$), the scheduler earns $+\tau$ on a recall ($Y_i = 1$) and pays $-(1-\tau)$ on a lapse ($Y_i = 0$). To prevent trivial gaming via $I_i = +\infty$, we apply the **Future-Lapse Monotonicity Upper Bound**: extra successful reviews cannot shorten a memory's latent lifespan, so if the card later lapses at cumulative elapsed time $\Delta_{\mathrm{lapse}, i}$ from the prior review (with $\Delta_{\mathrm{lapse}, i} = +\infty$ if no subsequent lapse occurs), then $T_i^* \le \Delta_{\mathrm{lapse}, i}$ is guaranteed. Whenever $I_i \ge \Delta_{\mathrm{lapse}, i}$, the proposed interval is proven too long and receives $-(1-\tau)$ instead of $+\tau$:
+**Mathematical formulation:** Let $\Delta_i$ be the actual elapsed time before review $i$ and $Y_i \in \{0, 1\}$ be the observed recall outcome ($Y_i = 1$ for rating $> 1$, $Y_i = 0$ for a lapse). Under the **Elementary Quantile Score** (Ehm et al., 2016) for quantile level $\tau = 1 - \mathrm{DR}$, whenever the logged review occurred on or before the scheduler's proposed interval ($\Delta_i \le I_i$), the scheduler earns $+\tau$ on a recall ($Y_i = 1$) and pays $-(1-\tau)$ on a lapse ($Y_i = 0$). To correct observational scheduling bias in real review logs without introducing the conservative bias of FLM-EQS, each review is weighted by a strictly causal, clipped log-uniform importance weight $w_i = \min(\pi(\Delta_i) / \hat{f}_i(\Delta_i),\, M)$ (default $M = 20$), where $\hat{f}_i(\Delta_i)$ is an outcome-blind propensity model trained on disjoint users (see [`docs/002_Inverse Propensity Scoring Elementary Quantile Score.md`](docs/002_Inverse%20Propensity%20Scoring%20Elementary%20Quantile%20Score.md)):
 
 $$
-s_i(I_i, \tau) = \mathbf{1}[\Delta_i \le I_i] \cdot \Big[ -(1-\tau)\,\mathbf{1}[I_i \ge \Delta_{\mathrm{lapse}, i}] + \tau\,\mathbf{1}[Y_i = 1 \;\land\; I_i < \Delta_{\mathrm{lapse}, i}] \Big]
+s_i^{\mathrm{IPS}}(I_i, \tau) = w_i \cdot \mathbf{1}[\Delta_i \le I_i] \cdot \big(Y_i - (1 - \tau)\big)
 $$
 
-To eliminate right-censoring bias near the end of a user's log without peeking at future outcomes, only reviews occurring at least $H = 180$ calendar days before the end of that user's review log are scored. For each user $u \in \{1, \dots, U\}$, let $\bar{s}_u(\tau) = \frac{1}{N_u}\sum_{i=1}^{N_u} s_{u,i}(I_{u,i}, \tau)$ be the user's mean raw score and $\bar{o}_u(\tau) = \frac{1}{N_u}\sum_{i=1}^{N_u} \tau\, Y_{u,i}$ be the user's mean oracle score. The aggregate **Scheduling Skill Score** across users is the ratio of user-level means (preserving strict properness while avoiding small-denominator variance from low-retention users):
+Reviews are evaluated across the full review log (no 180-day follow-up cutoff is required). For each user $u \in \{1, \dots, U\}$ with total weight $W_u = \sum_{i=1}^{N_u} w_{u,i}$, per-user self-normalized (Hájek) means are $\bar{s}_u(\tau) = \frac{1}{W_u}\sum_{i=1}^{N_u} w_{u,i}\, s_{u,i}(I_{u,i}, \tau)$ and $\bar{o}_u(\tau) = \frac{1}{W_u}\sum_{i=1}^{N_u} w_{u,i}\, \tau\, Y_{u,i}$. The aggregate **Scheduling Skill Score** across users is the ratio of user-level means:
 
 $$
 \mathrm{Skill}(\tau) = \frac{\frac{1}{U}\sum_{u=1}^{U} \bar{s}_u(\tau)}{\frac{1}{U}\sum_{u=1}^{U} \bar{o}_u(\tau)}
 $$
 
-where $\mathrm{Skill} = 1.0$ is the oracle upper bound, $\mathrm{Skill} = 0.0$ corresponds to the trivial $I_i = 0$ baseline, and $\mathrm{Skill} < 0$ indicates intervals worse than trivial scheduling. Overall scheduling efficiency is summarized in the leaderboards by `Scheduling@90%` ($\tau = 0.10$) and `Scheduling@80%` ($\tau = 0.20$), alongside the full curve across all 8 target DRs.
+where $\mathrm{Skill} = 1.0$ is the omniscient (clairvoyant) outcome-oracle upper bound, $\mathrm{Skill} = 0.0$ corresponds to the trivial $I_i = 0$ baseline, and $\mathrm{Skill} < 0$ indicates intervals worse than trivial scheduling. Overall scheduling efficiency is summarized in the leaderboards by `Scheduling@90%` ($\tau = 0.10$) and `Scheduling@80%` ($\tau = 0.20$), alongside the full curve across all 8 target DRs.
 
 ### 2. Log Loss (Binary Cross-Entropy)
 
@@ -147,13 +147,12 @@ $$
 
 ### Dataset & 1,000-User Evaluation Split
 
-All algorithms are evaluated on the **exact same 1,000 Anki users** defined in [`configs/splits/eval.txt`](configs/splits/eval.txt), drawn from [open-spaced-repetition/anki-revlogs-10k-id](https://huggingface.co/datasets/open-spaced-repetition/anki-revlogs-10k-id). A stratified 10-user development split ([`configs/splits/dev.txt`](configs/splits/dev.txt)) is also provided for fast iteration.
+All algorithms are evaluated on the **exact same 1,000 Anki users** defined in [`configs/splits/eval.txt`](configs/splits/eval.txt), drawn from [open-spaced-repetition/anki-revlogs-10k-id](https://huggingface.co/datasets/open-spaced-repetition/anki-revlogs-10k-id). A stratified 10-user development subset ([`configs/splits/dev.txt`](configs/splits/dev.txt), 1 user per review-count decile from `eval.txt`) is also provided for fast debugging/smoke-testing (not for hyperparameter tuning).
 
 To ensure **zero pretraining leakage** when comparing neural and non-neural models, all 1,000 evaluation users satisfy:
 - `user_id <= 4999` and disjoint from both the legacy 5k–10k RWKV pretraining split and the 8k `anki-rwkv` training split,
-- calendar log span $\ge 210$ days (guaranteeing $\ge 30$ days of scorable history before the 180-day follow-up cutoff),
-- $\ge 10$ scorable reviews after the 180-day follow-up cutoff in both `day` and `sec` modes, and
-- both recall and lapse outcomes present in the post-horizon evaluation window (so LogLoss, AUC, and Scheduling are all well-defined across all 1,000 users).
+- sufficient historical span ($\ge 210$ calendar days) and review count (originally selected to remain valid under the legacy 180-day FLM horizon; current IPS-EQS evaluates across the full review log), and
+- both recall and lapse outcomes present in both `day` and `sec` modes (so LogLoss, AUC, and Scheduling are all well-defined across all 1,000 users).
 
 All per-user logs are preprocessed into sorted, strictly observable review tables (no future columns) cached under `data/processed/user_<id>.parquet`.
 
@@ -288,12 +287,12 @@ When running multi-process CPU inference with PyTorch, set `OMP_NUM_THREADS=1` t
 OMP_NUM_THREADS=1 .venv/bin/python main.py infer --algo fsrs_v7_recency_sched_penalties --split dev --mode day --workers 8
 OMP_NUM_THREADS=1 .venv/bin/python main.py infer --algo fsrs_v7_recency_sched_penalties --split dev --mode sec --workers 8
 
-# Evaluate all cached predictions and write JSON summaries to artifacts/results/<mode>/<split>/
-.venv/bin/python main.py eval --split dev --mode day
-.venv/bin/python main.py eval --split dev --mode sec
+# Evaluate all cached predictions with IPS-EQS and write JSON summaries to artifacts/results/<mode>/<split>/
+.venv/bin/python main.py eval --split dev --mode day --propensity resmlp_hist
+.venv/bin/python main.py eval --split dev --mode sec --propensity resmlp_hist
 ```
 
-Configuration defaults (target DRs, 180-day follow-up horizon, lifecycle stages, bootstrap settings) live in [`configs/benchmark.toml`](configs/benchmark.toml).
+Configuration defaults (target DRs, max interval days, lifecycle stages, bootstrap settings) live in [`configs/benchmark.toml`](configs/benchmark.toml). For training propensity models (`srs-propensity`) and neural schedulers (`srs-train`), see [`src/propensity/README.md`](src/propensity/README.md) and [`src/training/README.md`](src/training/README.md).
 
 ### 5. Run Tests & Static Checks
 
